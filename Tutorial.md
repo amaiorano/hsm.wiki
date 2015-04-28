@@ -84,7 +84,7 @@ We've added 2 more states: Third, and Second. We've also implemented the virtual
 
 In main, we've added a call to stateMachine.SetDebugInfo to give our state machine a name and verbosity level for debugging purposes.
 
-> The debug verbosity level supports three values: 0 for none, 1 for basic, and 2 for diagnostic. We recommend using level 1 while authoring your state machines, and 2 when debugging the internals of the library.
+> NOTE: The debug verbosity level supports three values: 0 for none, 1 for basic, and 2 for diagnostic. We recommend using level 1 while authoring your state machines, and 2 when debugging the internals of the library.
 
 Finally, we call stateMachine.ProcessStateTransitions as before. Since we set the debug level to 1, we get the following output:
 
@@ -130,7 +130,7 @@ Wouldn't it be great if we could define our states in whatever order we want, wi
 
 using namespace hsm;
 
-struct States
+struct MyStates
 {
 	struct First : State
 	{
@@ -166,10 +166,96 @@ int main()
 }
 ```
 
-Notice how we've added a struct named States and have nested our three states in a different order within it. We also modified the stateMachine.Initialize call to fully qualify the initial state name (States::First).
+Notice how we've added a struct named MyStates and have nested our three states in a different order within it. We also modified the stateMachine.Initialize call to fully qualify the initial state name (MyStates::First).
 
-The reason this works is because of how template argument dependent names (ADL) work when those names are nested in C++. Without getting into too much detail, when a template function parameter is a nested type, even if it's defined after the template function call, it will be resolved correctly. In our case, SiblingTransition is a template function, and we can pass it the name of a state even though it is defined later because it is nested in the States struct. 
+The reason this works is because of how template argument dependent names (ADL) work when those names are nested in C++. Without getting into too much detail, when a template function parameter is a nested type, even if it's defined after the template function call, it will be resolved correctly. In our case, SiblingTransition is a template function, and we can pass it the name of a state even though it is defined later because it is nested in the MyStates struct. 
 
-> NOTE: Nesting states within a struct will also be used to grant the states' access to an Owner's private data via friendship.
+Finally, nesting states within a struct will also be used to grant the states' access to an Owner's private data via friendship. This will be covered later.
 
 
+## State OnEnter and OnExit ##
+
+The base hsm::State provides two virtual hooks for when a state is entered and exited: OnEnter and OnExit respectively. These can be used to initialize or deinitalize data, systems, etc.
+
+Here's a snippet of our example code with OnEnter/OnExit pairs added to the three states:
+
+```cpp
+	struct First : State
+	{
+		virtual void OnEnter()
+		{
+			printf("First::OnEnter\n");
+		}
+
+		virtual void OnExit()
+		{
+			printf("First::OnExit\n");
+		}
+
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Second>();
+		}
+	};
+
+	struct Second : State
+	{
+		virtual void OnEnter()
+		{
+			printf("Second::OnEnter\n");
+		}
+
+		virtual void OnExit()
+		{
+			printf("Second::OnExit\n");
+		}
+
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Third>();
+		}
+	};
+
+	struct Third : State
+	{
+		virtual void OnEnter()
+		{
+			printf("Third::OnEnter\n");
+		}
+
+		virtual void OnExit()
+		{
+			printf("Third::OnExit\n");
+		}
+
+		virtual Transition GetTransition()
+		{
+			return NoTransition();
+		}
+	};
+```
+
+The output from running the program:
+
+```
+HSM_1_TestHsm: Init    : struct MyStates::First
+First::OnEnter
+First::OnExit
+HSM_1_TestHsm: Sibling : struct MyStates::Second
+Second::OnEnter
+Second::OnExit
+HSM_1_TestHsm: Sibling : struct MyStates::Third
+Third::OnEnter
+```
+
+We can see that when a source state makes a sibling transition (or "siblings") to a target state, the source state is first exited before the target state is entered.
+
+### OnEnter/OnExit vs Constructor/Destructor ###
+
+Since states are just classes, why not use the constructor/destructor instead of the OnEnter/OnExit functions?
+
+The main reason is that when OnEnter is called on a state, all its data has been initialized, including - and most importantly - the owning state machine instance. When using the default constructor, this data is not yet set, and cannot be used. Most functions available to a state depend on the state machine pointer being valid, so these can only be called within OnEnter, not in the constructor.
+
+Another reason for using OnEnter is that it allows for the optional use of StateArgs, which are covered in more detail later on.  
+
+As for OnExit, there isn't much difference between using it and the destructor; however, we recommend using it for consistency.
