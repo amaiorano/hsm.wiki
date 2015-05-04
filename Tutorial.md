@@ -1,6 +1,6 @@
-## The Simplest HSM ##
+## The Simplest State Machine ##
 
-Let's start with the simplest HSM we can write.
+Let's start with the simplest state machine we can write.
 
 ```c++
 // main.cpp
