@@ -5,9 +5,14 @@
 - Introduction
 	- In this chapter, we'll learn the basics of how to use the HSM library to implement simple state machines.
 	- We'll only see flat state machines, not hierarchical just yet
+	
 - The Simplest State Machine
+
 - States and Transitions
+
 - Improving Readability
+	- nesting states in a struct
+
 - State OnEnter/OnExit
 	- OnEnter/OnExit vs Constructor/Destructor
 	
@@ -25,6 +30,8 @@
 	- for this, there's UpdateStates which simply calls Update on the current state
 	- should be called right after ProcessStateTransitions so that only the current valid state runs its update logic
 	- example
+	- is only a convenience
+	- configurable parameter list
 	
 - Ownership
 	- StateMachine instance may optionally have an owner
@@ -37,16 +44,22 @@
 	- As we saw, you can store data on the Owner. This data persists across state changes.
 	- You can also store data in states, which only lasts as long as the state does.
 	
+- Summary
+	
+
 ### Chapter 2 - The H in HSM ###
 
-- Why hierarchical?
+- Introduction
+	- Why hierarchical?
 	- being in many (dependent) states at the same time
 	- analogy: classes -> "is a" (noun/object) while states -> "is doing" (verb/action)
 	- you can be doing many things at the same time: being alive + platforming + jumping
 
-- 'outer' vs 'inner' states
+- Inner and Outer States
+
 - Inner transition
 	- example
+
 - InnerEntry transition
 	- example
 
@@ -64,28 +77,49 @@
 - State stack queries
   - IsInState, IsInInnerState, etc.
 
+- Summary
 	
-### Chapter 3 - Advanced Topics ###
+	
+### Chapter 3 - Advanced Techniques ###
+
+- Introduction
 
 - Storing data for a subset of states (main outer for inners)
+	- Should we use a new term to name this set of states? Like 'cluster'? e.g. the "Fighting cluster". Then we could say "The cluster's name is the name of its outermost state", and "The fighting cluster's outermost state cleans up in its OnExit".
+
 - Restarting states
 	- sibling transition to self
+
+- StateValue
+	
 - StateArgs
+
 - Reusable states
+
+- Deferred transitions
+	- storing Transitions to later return them in GetTransition
+
 - Parallel HSMs
 	- single HSM solves problem of being in many interdependent states
 	- but what about being in many independent, but related, states at the same time?
-- Deferred transitions
-	- storing Transitions to later return them in GetTransition
-- RTTI
-- StateArgs
-- StateValue
+
+- Sharing HSMs
+	- Shared states (templated state for different Owner)
+	- Shared HSM with state overrides
+
+- RTTI --> this should probably be covered in the "setup" or "configuration" section
+
+- Summary
 
 
-	
+### Chapter 4 - Best Practices ###
 
-## To Do ##
+- Introduction
 
-- Instead of using std::string and std::stack directly, write wrappers around these types and have HSM use these wrappers. This will make it easier for clients to wrap their own types, using these wrappers as templates. 
+- Prefer InnerEntry + Sibling instead of Inner
 
-- Bring C# version up to par and push to Github
+- Scope data as deeply as possible (state, outer state, then owner)
+
+- Clean up/restore in cluster's outermost state's OnExit
+
+- Summary
