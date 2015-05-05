@@ -24,7 +24,7 @@
 	- note: this function's job is to return a transition, not to execute state-specific logic. In other words, there
 	should be no side-effects (variable changes) in running this function. Instead, use the Update function (covered next).
 	
-- UpdateStates
+- **(DONE)** UpdateStates
 	- right now, we know that a state can perform an action in OnEnter/OnExit
 	- sometimes you want your states to do something while they're the current state, say every frame in a game
 	- for this, there's UpdateStates which simply calls Update on the current state

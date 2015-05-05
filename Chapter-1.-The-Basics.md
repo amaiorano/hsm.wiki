@@ -382,15 +382,124 @@ At what frequency should ProcessStateTransitions be called? That depends on your
 A final note on State::GetTransition: this function's role is simply to return what transition to make, *not* to perform any state-specific logic. Instead, you can use State::Update for this purpose, which is covered in the next section.
 
 
+## UpdateStates ##
 
+When you need a state to perform some actions *while in that state*, you can implement the virtual Update function. This function will be called on the *current* state when StateMachine::UpdateStates is called:
 
+```cpp
+// main.cpp
+#include <cstdio>
+#include "hsm/statemachine.h"
+using namespace hsm;
 
+bool gPlaySequence = false;
 
+struct MyStates
+{
+	struct First : State
+	{
+		virtual Transition GetTransition()
+		{
+			if (gPlaySequence)
+				return SiblingTransition<Second>();
+			
+			return NoTransition();
+		}
 
+		virtual void Update()
+		{
+			printf("First::Update\n");
+		}
+	};
 
+	struct Second : State
+	{
+		virtual Transition GetTransition()
+		{
+			if (gPlaySequence)
+				return SiblingTransition<Third>();
+			
+			return NoTransition();
+		}
 
+		virtual void Update()
+		{
+			printf("Second::Update\n");
+		}
+	};
 
+	struct Third : State
+	{
+		virtual Transition GetTransition()
+		{
+			return NoTransition();
+		}
 
+		virtual void Update()
+		{
+			printf("Third::Update\n");
+		}
+	};
+};
+
+int main()
+{
+	StateMachine stateMachine;
+	stateMachine.Initialize<MyStates::First>();
+	stateMachine.SetDebugInfo("TestHsm", 1);
+
+	stateMachine.ProcessStateTransitions();
+	stateMachine.UpdateStates();
+
+	stateMachine.ProcessStateTransitions();
+	stateMachine.UpdateStates();
+
+	gPlaySequence = true;
+
+	stateMachine.ProcessStateTransitions();
+	stateMachine.UpdateStates();
+
+	stateMachine.ProcessStateTransitions();
+	stateMachine.UpdateStates();
+}
+```
+
+We've added the Update function to states First, Second, and Third. We use global variable gPlaySequence to make First sibling to Second then to Third. In the main function, we now pair up the call to ProcessStateTransition with UpdateStates. Typically, we'd want to call these two functions in succession once per frame (or whenever the state machine needs to be updated). In this contrived example, we call this pair twice before modifying the global variable to show what happens when you remain in a state for multiple frames.
+
+Here's the output from running the program:
+
+```
+HSM_1_TestHsm: Init    : struct MyStates::First
+First::Update
+First::Update
+HSM_1_TestHsm: Sibling : struct MyStates::Second
+HSM_1_TestHsm: Sibling : struct MyStates::Third
+Third::Update
+Third::Update
+```
+
+While we're in state First, First::Update gets called each time we invoke stateMachine.UpdateStates. After modifying our global variable, the next call to stateMachine.ProcessStateTransitions causes First to sibling to Second, and Second to Third. As we're in state Third, Third::Update gets called twice for each call to stateMachine.UpdateStates. The important thing to note here is that Second::Update is never called because we never ended up in that state at the end of ProcessStateTransitions. If we really wanted Second to do something when we pass through it, we could use OnEnter.
+
+Some more things to note about UpdateStates:
+
+- This feature is, in fact, not actually necessary. However, in games and real-time simulations, it turns out we often want some type of Update function on our current state, so it was added to HSM as a convenience.
+
+- It is often useful to pass certain arguments to Update functions, such as the frame delta time. The HSM provides macros that can be modified to define the parameters to StateMachine::UpdateStates and State::Update:
+
+   ```
+   #define HSM_STATE_UPDATE_ARGS void
+   #define HSM_STATE_UPDATE_ARGS_FORWARD
+   ```
+   
+   By default, these functions take no arguments (void), but say you wanted to pass a float deltaTime parameter, you could modify the macros as follows:
+   
+   ```
+   #define HSM_STATE_UPDATE_ARGS float deltaTime
+   #define HSM_STATE_UPDATE_ARGS_FORWARD deltaTime
+   ```
+   
+   Now when invoking stateMachine.UpdateStates you would pass it a float parameter, and make sure to add 'float deltaTime' to the overrides of State::Update in your own states.
+   
 
 
 
