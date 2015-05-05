@@ -6,17 +6,17 @@
 	- In this chapter, we'll learn the basics of how to use the HSM library to implement simple state machines.
 	- We'll only see flat state machines, not hierarchical just yet
 	
-- The Simplest State Machine
+- **(DONE)** The Simplest State Machine
 
-- States and Transitions
+- **(DONE)** States and Transitions
 
-- Improving Readability
+- **(DONE)** Improving Readability
 	- nesting states in a struct
 
-- State OnEnter/OnExit
+- **(DONE)** State OnEnter/OnExit
 	- OnEnter/OnExit vs Constructor/Destructor
 	
-- ProcessStateTransitions
+- **(DONE)** ProcessStateTransitions
 	- stateMachine.ProcessStateTransitions() will call GetTransition on the current state and process the returned transition until there are no more state changes.
 	- example: call ProcessStateTransitions(), change a variable, call ProcessStateTransitions() again
 	- realtime (e.g. games): call ProcessStateTransitions() every frame (state of world may change each frame)
@@ -84,16 +84,19 @@
 
 - Introduction
 
+- StateValue
+	
+- StateArgs
+
 - Storing data for a subset of states (main outer for inners)
 	- Should we use a new term to name this set of states? Like 'cluster'? e.g. the "Fighting cluster". Then we could say "The cluster's name is the name of its outermost state", and "The fighting cluster's outermost state cleans up in its OnExit".
 
 - Restarting states
 	- sibling transition to self
 
-- StateValue
+- Share functions via base states
+	- Starting with StateWithOwner<T>, but also for any set of states
 	
-- StateArgs
-
 - Reusable states
 
 - Deferred transitions
@@ -121,5 +124,8 @@
 - Scope data as deeply as possible (state, outer state, then owner)
 
 - Clean up/restore in cluster's outermost state's OnExit
+
+- Prefer inner states over inheriting states
+	- talk about the two orthogonal axes: state stack vs inheritance chain. Confusing to mix both. Can be simpler to use the state stack: don't worry about forgetting to chaining virtual overrides, for example.
 
 - Summary

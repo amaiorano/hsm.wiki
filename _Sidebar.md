@@ -1,7 +1,7 @@
 #### Basics ####
-[Home](Home)
-[License](License)
-[Installation](Installation)
+- [Home](Home)
+- [License](License)
+- [Installation](Installation)
 
 #### Book ####
-[Chapter 1. The Basics](Chapter-1.-The-Basics)
+- [Chapter 1. The Basics](Chapter-1.-The-Basics)
