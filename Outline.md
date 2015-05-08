@@ -33,7 +33,7 @@
 	- is only a convenience
 	- configurable parameter list
 	
-- Ownership
+- **(DONE)** Ownership
 	- StateMachine instance may optionally have an owner
 	- typically, owner is the instance of the class that aggregates the StateMachine instance
 	- States derive from hsm::StateWithOwner<OwnerType> instead of hsm::State

@@ -501,8 +501,501 @@ Some more things to note about UpdateStates:
    Now when invoking stateMachine.UpdateStates you would pass it a float parameter, and make sure to add 'float deltaTime' to the overrides of State::Update in your own states.
    
 
+## Ownership ##
 
+### Basic Usage ###
 
+So far in our examples, we've created a single StateMachine instance directly in main, and have communicated with the states using global variables. In practice, a StateMachine would be a data member of a class - it's *owner* - and we'd want the states of that StateMachine to access members on this owner (its functions and data members).
 
+Let's take a look at an example that is functionally equivalent to the one in the last section, except this time we've added an owner:
 
+```cpp
+// main.cpp
+#include <cstdio>
+#include "hsm/statemachine.h"
+using namespace hsm;
 
+class MyOwner
+{
+public:
+	MyOwner();
+	void UpdateStateMachine();
+	void PlaySequence();
+	bool GetPlaySequence() const;
+
+private:
+	StateMachine mStateMachine;
+	bool mPlaySequence;
+};
+
+struct MyStates
+{
+	struct First : State
+	{
+		virtual Transition GetTransition()
+		{
+			MyOwner* owner = reinterpret_cast<MyOwner*>(GetStateMachine().GetOwner());
+
+			if (owner->GetPlaySequence())
+				return SiblingTransition<Second>();
+
+			return NoTransition();
+		}
+
+		virtual void Update()
+		{
+			printf("First::Update\n");
+		}
+	};
+
+	struct Second : State
+	{
+		virtual Transition GetTransition()
+		{
+			MyOwner* owner = reinterpret_cast<MyOwner*>(GetStateMachine().GetOwner());
+
+			if (owner->GetPlaySequence())
+				return SiblingTransition<Third>();
+
+			return NoTransition();
+		}
+
+		virtual void Update()
+		{
+			printf("Second::Update\n");
+		}
+	};
+
+	struct Third : State
+	{
+		virtual Transition GetTransition()
+		{
+			return NoTransition();
+		}
+
+		virtual void Update()
+		{
+			printf("Third::Update\n");
+		}
+	};
+};
+
+MyOwner::MyOwner()
+{
+	mPlaySequence = false;
+	mStateMachine.Initialize<MyStates::First>(this);
+	mStateMachine.SetDebugInfo("TestHsm", 1);
+}
+
+void MyOwner::UpdateStateMachine()
+{
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+void MyOwner::PlaySequence()
+{
+	mPlaySequence = true;
+}
+
+bool MyOwner::GetPlaySequence() const
+{
+	return mPlaySequence;
+}
+
+int main()
+{
+	MyOwner myOwner;
+
+	myOwner.UpdateStateMachine();
+	myOwner.UpdateStateMachine();
+
+	myOwner.PlaySequence();
+
+	myOwner.UpdateStateMachine();
+	myOwner.UpdateStateMachine();
+}
+```
+
+The output is exactly the same as before:
+
+```
+HSM_1_TestHsm: Init    : struct MyStates::First
+First::Update
+First::Update
+HSM_1_TestHsm: Sibling : struct MyStates::Second
+HSM_1_TestHsm: Sibling : struct MyStates::Third
+Third::Update
+Third::Update
+```
+
+Alright, let's break down this example to better understand the changes. First, we've introduced a new class MyOwner:
+
+```cpp
+class MyOwner
+{
+public:
+	MyOwner();
+	void UpdateStateMachine();
+	void PlaySequence();
+	bool GetPlaySequence() const;
+
+private:
+	StateMachine mStateMachine;
+	bool mPlaySequence;
+};
+```
+This class contains the StateMachine instance as a member named mStateMachine. We've also moved the gPlaySequence global to this class as data member mPlaySequence, which is set and read by member functions PlaySequence and GetPlaySequence:
+
+```cpp
+void MyOwner::PlaySequence()
+{
+	mPlaySequence = true;
+}
+
+bool MyOwner::GetPlaySequence() const
+{
+	return mPlaySequence;
+}
+```
+
+The constructor is where we initialize mPlaySequence as well as mStateMachine. The important difference here is that we now pass an argument to mStateMachine.Initialize: 'this':
+
+```cpp
+MyOwner::MyOwner()
+{
+	mPlaySequence = false;
+	mStateMachine.Initialize<MyStates::First>(this); //*** Note that we pass 'this' as our owner
+	mStateMachine.SetDebugInfo("TestHsm", 1);
+}
+```
+
+The StateMachine::Initialize function accepts an optional pointer to the owner instance as it's first parameter. The pointer type is void*, so any type can be passed in here. Before we see how this owner pointer is used, let's take a look at UpdateStateMachine, which we'd call whenever the state machine needs to be updated (e.g. once per frame in a game):
+
+```cpp
+void MyOwner::UpdateStateMachine()
+{
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+```
+
+In main, we create the MyOwner instance, and simulate four frame updates, making sure to set PlaySequence after two of them:
+
+```cpp
+int main()
+{
+	MyOwner myOwner;
+
+	myOwner.UpdateStateMachine();
+	myOwner.UpdateStateMachine();
+
+	myOwner.PlaySequence();
+
+	myOwner.UpdateStateMachine();
+	myOwner.UpdateStateMachine();
+}
+```
+
+Now let's take a look at our states. Previously, states First and Second would read the value of global variable gPlaySequence in their GetTransition functions to determine whether to sibling to the next state. Now, these states access their owner via GetStateMachine().GetOwner():
+
+```cpp
+	struct First : State
+	{
+		virtual Transition GetTransition()
+		{
+			MyOwner* owner = reinterpret_cast<MyOwner*>(GetStateMachine().GetOwner());
+
+			if (owner->GetPlaySequence())
+				return SiblingTransition<Second>();
+
+			return NoTransition();
+		}		
+		<snip>
+	}
+```
+
+Since GetStateMachine().GetOwner() returns the void* pointer we set earlier via StateMachine::Initialize, we need to cast it to MyOwner* so that we can call owner->GetPlaySequence(). In the next section, we'll see how to get rid of this casting.
+
+### Easier Owner Access ###
+
+As we saw in the last example, we need to reinterpret_cast the void* owner pointer in state code like so:
+
+```cpp
+	struct First : State
+	{
+		virtual Transition GetTransition()
+		{
+			MyOwner* owner = reinterpret_cast<MyOwner*>(GetStateMachine().GetOwner());
+
+			if (owner->GetPlaySequence())
+				return SiblingTransition<Second>();
+
+			return NoTransition();
+		}
+	};
+```
+
+Accessing owners happens a lot in state code, so having to do this gets tedious fast. Thankfully, HSM offers a nice solution: derive your states from hsm::StateWithOwner\<OwnerType> instead of from hsm::State. For example, state First would become:
+
+```cpp
+	struct First : StateWithOwner<MyOwner>
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().GetPlaySequence())
+				return SiblingTransition<Second>();
+
+			return NoTransition();
+		}
+
+		virtual void Update()
+		{
+			printf("First::Update\n");
+		}
+	};
+```
+
+Notice that First now derives from StateWithOwner\<MyOwner>. This template class simply introduces a new function, Owner, that returns the specified owner type by reference: MyOwner& in this case. This simplifies the GetTransition code as it can now just call Owner() and access it's *public* members directly. We'll see in the next section how to access the Owner's private members as well.
+
+Although deriving each state class from StateWithOwner\<> works, we recommend creating a new base class that derives from StateWithOwner\<>, and having each state derive from that class. This not only makes the code a little less verbose, but having a base class for your states is useful for adding shared functionality. Here's the full example using a base state class:
+
+```cpp
+// main.cpp
+#include <cstdio>
+#include "hsm/statemachine.h"
+using namespace hsm;
+
+class MyOwner
+{
+public:
+	MyOwner();
+	void UpdateStateMachine();
+	void PlaySequence();
+	bool GetPlaySequence() const;
+
+private:
+	StateMachine mStateMachine;
+	bool mPlaySequence;
+};
+
+struct MyStates
+{
+	struct BaseState : StateWithOwner<MyOwner>
+	{
+	};
+
+	struct First : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().GetPlaySequence())
+				return SiblingTransition<Second>();
+
+			return NoTransition();
+		}
+
+		virtual void Update()
+		{
+			printf("First::Update\n");
+		}
+	};
+
+	struct Second : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().GetPlaySequence())
+				return SiblingTransition<Third>();
+
+			return NoTransition();
+		}
+
+		virtual void Update()
+		{
+			printf("Second::Update\n");
+		}
+	};
+
+	struct Third : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return NoTransition();
+		}
+
+		virtual void Update()
+		{
+			printf("Third::Update\n");
+		}
+	};
+};
+
+MyOwner::MyOwner()
+{
+	mPlaySequence = false;
+	mStateMachine.Initialize<MyStates::First>(this);
+	mStateMachine.SetDebugInfo("TestHsm", 1);
+}
+
+void MyOwner::UpdateStateMachine()
+{
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+void MyOwner::PlaySequence()
+{
+	mPlaySequence = true;
+}
+
+bool MyOwner::GetPlaySequence() const
+{
+	return mPlaySequence;
+}
+
+int main()
+{
+	MyOwner myOwner;
+
+	myOwner.UpdateStateMachine();
+	myOwner.UpdateStateMachine();
+
+	myOwner.PlaySequence();
+
+	myOwner.UpdateStateMachine();
+	myOwner.UpdateStateMachine();
+}
+```
+
+### Accessing Owner's Private Members ###
+
+So far, we've seen how states can access their owner quite easily; however, because the owner is an unrelated class, states can only access its public members. This type of encapsulation is usually a good thing; however, in the case of state machines, the logic in states are often highly coupled with the data and functions in the owner class. Indeed, without using HSM, the state machine logic would usually be written directly in the owner class's member functions, thus having full access to its private members.
+
+How can we make our states gain private access to the owner's private members? There are a few different ways:
+
+- Make each state a friend of the owner class. The problem with this approach is that every time a state is added/renamed/deleted, you need to modify the owner's class declaration.
+
+- Make the base state class - StateBase in the previous example - a friend of the owner class, and write forwarding functions in the base state class that accesses the private members of the owner. The derived states then use these forwarding functions. The advantage of this approach is that you don't need to modify the owner's class declaration when states are added/renamed/deleted. On the other hand, you may often need to add new forwarding functions to the base state class, introducing a lot of redundancy.
+
+It would be great if states could just access their owner's privates directly without any fuss. Well, it turns out we can do this. As you may recall, we decided to nest all our states within a struct - MyStates in our examples so far - to avoid worrying about the order in which states are declared. Well, if we declare this struct a friend of the owner, then all states within the struct will be able to access the private members of the owner! This works because in C++, member access is inherited by nested types.
+
+Here's our previous example modified to use this technique:
+
+```cpp
+// main.cpp
+#include <cstdio>
+#include "hsm/statemachine.h"
+using namespace hsm;
+
+class MyOwner
+{
+public:
+	MyOwner();
+	void UpdateStateMachine();
+
+	void PlaySequence();
+
+private:
+	friend struct MyStates; //*** All states can access MyOwner's private members
+
+	StateMachine mStateMachine;
+	bool mPlaySequence;
+};
+
+struct MyStates
+{
+	struct BaseState : StateWithOwner<MyOwner>
+	{
+	};
+
+	struct First : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mPlaySequence) //*** Access one of owner's private members
+				return SiblingTransition<Second>();
+
+			return NoTransition();
+		}
+
+		virtual void Update()
+		{
+			printf("First::Update\n");
+		}
+	};
+
+	struct Second : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mPlaySequence) //*** Access one of owner's private members
+				return SiblingTransition<Third>();
+
+			return NoTransition();
+		}
+
+		virtual void Update()
+		{
+			printf("Second::Update\n");
+		}
+	};
+
+	struct Third : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return NoTransition();
+		}
+
+		virtual void Update()
+		{
+			printf("Third::Update\n");
+		}
+	};
+};
+
+MyOwner::MyOwner()
+{
+	mPlaySequence = false;
+	mStateMachine.Initialize<MyStates::First>(this);
+	mStateMachine.SetDebugInfo("TestHsm", 1);
+}
+
+void MyOwner::UpdateStateMachine()
+{
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+void MyOwner::PlaySequence()
+{
+	mPlaySequence = true;
+}
+
+int main()
+{
+	MyOwner myOwner;
+
+	myOwner.UpdateStateMachine();
+	myOwner.UpdateStateMachine();
+
+	myOwner.PlaySequence();
+
+	myOwner.UpdateStateMachine();
+	myOwner.UpdateStateMachine();
+}
+```
+
+The main differences are:
+
+- We've added the friend declaration to MyOwner:
+  ```cpp
+  friend struct MyStates; //*** All states can access MyOwner's private members
+  ```
+
+- The public Owner::GetPlaySequence function has been removed since our states can now read the private mPlaySequence member directly, so the code in states First and Second looks like:
+  ```cpp
+if (Owner().mPlaySequence) //*** Access one of owner's private members
+		return SiblingTransition<Second>();
+  ```
