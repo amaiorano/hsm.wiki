@@ -999,3 +999,91 @@ The main differences are:
 if (Owner().mPlaySequence) //*** Access one of owner's private members
 		return SiblingTransition<Second>();
   ```
+
+## Storing Data ##
+
+So far, we've seen how states can access data stored on their owner instance. This is perfect for any data that must persist across state changes. You can also store data on a state directly - after all, it's just a class. Naturally, data members of a state will be created when the state is entered, and destroyed when the state is exited.
+
+This example shows how we can store data on a state, and how its lifetime is managed:
+
+```cpp
+// main.cpp
+#include <cstdio>
+#include <string>
+#include "hsm/statemachine.h"
+using namespace hsm;
+
+class MyOwner
+{
+public:
+	MyOwner();
+	void UpdateStateMachine();
+
+private:
+	friend struct MyStates; //*** All states can access MyOwner's private members
+	StateMachine mStateMachine;
+};
+
+struct Foo
+{
+	Foo() { printf(">>> Foo created\n"); }
+	~Foo() { printf(">>>Foo destroyed\n"); }
+};
+
+struct MyStates
+{
+	struct BaseState : StateWithOwner<MyOwner>
+	{
+	};
+
+	struct First : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Second>();
+		}
+
+		Foo mFoo; //*** State data member
+	};
+
+	struct Second : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return NoTransition();
+		}
+	};
+};
+
+MyOwner::MyOwner()
+{
+	mStateMachine.Initialize<MyStates::First>(this);
+	mStateMachine.SetDebugInfo("TestHsm", 1);
+}
+
+void MyOwner::UpdateStateMachine()
+{
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+int main()
+{
+	MyOwner myOwner;
+	myOwner.UpdateStateMachine();
+}
+```
+
+We've added a simple class Foo that prints when it's created and destroyed, and have added an instance of Foo to state First. Here's the output from the program:
+
+```
+>>> Foo created
+HSM_1_TestHsm: Init    : struct MyStates::First
+>>>Foo destroyed
+HSM_1_TestHsm: Sibling : struct MyStates::Second
+```
+
+We can see that the Foo instance in First gets created when entering First, and destroyed when sibling from First to Second.
+
+When it comes to storing data for your state machine, you should try to reduce its scope to where its needed. If you only need data on one state, make it data members of that state. If it needs to be accessed by all (or most) states, it makes sense to store it on the owner. What about scoping data to a subset of states? This will be covered in the next chapter when we introduce the concept of hierarchical state machines.
+

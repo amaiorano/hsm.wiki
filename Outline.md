@@ -40,7 +40,7 @@
 	- Advantage: access (public) members from Owner
 		- 'friend struct States' trick to access private members of Owner
 		
-- Storing Data
+- **(DONE)** Storing Data
 	- As we saw, you can store data on the Owner. This data persists across state changes.
 	- You can also store data in states, which only lasts as long as the state does.
 	
