@@ -71,7 +71,7 @@ int main()
 {
 	StateMachine stateMachine;
 	stateMachine.Initialize<First>();
-	stateMachine.SetDebugInfo("TestHsm", 1);
+	stateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
 	stateMachine.ProcessStateTransitions();
 }
 ```
@@ -84,7 +84,7 @@ We've added 2 more states: Third, and Second. We've also implemented the virtual
 
 In main, we've added a call to stateMachine.SetDebugInfo to give our state machine a name and verbosity level for debugging purposes.
 
-> NOTE: The debug verbosity level supports three values: 0 for none, 1 for basic, and 2 for diagnostic. We recommend using level 1 while authoring your state machines, and 2 when debugging the internals of the library.
+> NOTE: The TraceLevel enum supports three values: None, Basic, Diagnostic. We recommend using Basic while authoring your state machines, and Diagnostic when debugging the internals of the library.
 
 Finally, we call stateMachine.ProcessStateTransitions as before. Since we set the debug level to 1, we get the following output:
 
@@ -167,7 +167,7 @@ int main()
 {
 	StateMachine stateMachine;
 	stateMachine.Initialize<MyStates::First>();
-	stateMachine.SetDebugInfo("TestHsm", 1);
+	stateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
 	stateMachine.ProcessStateTransitions();
 }
 ```
@@ -335,7 +335,7 @@ int main()
 {
 	StateMachine stateMachine;
 	stateMachine.Initialize<MyStates::First>();
-	stateMachine.SetDebugInfo("TestHsm", 1);
+	stateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
 	
 	printf(">>> First ProcessStateTransitions\n");
 	stateMachine.ProcessStateTransitions();
@@ -446,7 +446,7 @@ int main()
 {
 	StateMachine stateMachine;
 	stateMachine.Initialize<MyStates::First>();
-	stateMachine.SetDebugInfo("TestHsm", 1);
+	stateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
 
 	stateMachine.ProcessStateTransitions();
 	stateMachine.UpdateStates();
@@ -584,7 +584,7 @@ MyOwner::MyOwner()
 {
 	mPlaySequence = false;
 	mStateMachine.Initialize<MyStates::First>(this);
-	mStateMachine.SetDebugInfo("TestHsm", 1);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
 }
 
 void MyOwner::UpdateStateMachine()
@@ -666,7 +666,7 @@ MyOwner::MyOwner()
 {
 	mPlaySequence = false;
 	mStateMachine.Initialize<MyStates::First>(this); //*** Note that we pass 'this' as our owner
-	mStateMachine.SetDebugInfo("TestHsm", 1);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
 }
 ```
 
@@ -835,7 +835,7 @@ MyOwner::MyOwner()
 {
 	mPlaySequence = false;
 	mStateMachine.Initialize<MyStates::First>(this);
-	mStateMachine.SetDebugInfo("TestHsm", 1);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
 }
 
 void MyOwner::UpdateStateMachine()
@@ -959,7 +959,7 @@ MyOwner::MyOwner()
 {
 	mPlaySequence = false;
 	mStateMachine.Initialize<MyStates::First>(this);
-	mStateMachine.SetDebugInfo("TestHsm", 1);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
 }
 
 void MyOwner::UpdateStateMachine()
@@ -1058,7 +1058,7 @@ struct MyStates
 MyOwner::MyOwner()
 {
 	mStateMachine.Initialize<MyStates::First>(this);
-	mStateMachine.SetDebugInfo("TestHsm", 1);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
 }
 
 void MyOwner::UpdateStateMachine()
