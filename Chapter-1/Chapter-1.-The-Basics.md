@@ -284,7 +284,7 @@ while (!done)
 		done = true
 ```
 
-> Note: This pseudo-code will be expanded in the next chapter to deal with hierarchical state transitions. For now, what we present here is accurate for flat state machines (i.e. that only perform sibling transitions between states).
+> NOTE: This pseudo-code will be expanded in the next chapter to deal with hierarchical state transitions. For now, what we present here is accurate for flat state machines (i.e. that only perform sibling transitions between states).
 
 The important part is to note that the function will keep transitioning between states until there are no more transitions to be made. The following example shows how this works:
 
