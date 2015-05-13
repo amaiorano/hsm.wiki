@@ -1,8 +1,8 @@
 ## Introduction ##
 
-In the first chapter, we learned how to use HSM to author *flat* state machines. Although HSM is perfectly suited to creating flat state machines, it's *killer feature* is its built-in support for hierarchical state machines.
+In the first chapter, we learned how to use HSM to author *flat* state machines. Although HSM is perfectly suited to creating flat state machines, it's *killer feature* is its built-in support for hierarchical state machines. In this chapter, we'll learn how to author hierarchical state machines with HSM.
 
-### Why do we need hierarchical state machines? ###
+## Why Use Hierarchical State Machines? ##
 
 The best way to understand why a hierarchical state machine is useful is with an example. Our example will be that of a typical state machine we'd build for a character controller in a video game. We first start out with a simple, flat state machine, much like the ones we saw in Chapter 1:
 
@@ -33,4 +33,27 @@ Here's another version of this HSM with some more state nesting:
 In this version, we've grouped Stand, Move, and Crouch into a Locomotion state, which is itself an inner state of Alive. Not only has the number of transitions greatly reduced, it's much easier to understand the state machine. For instance, we can see that whether you're standing, crouching, or moving, you can start shooting, but you can't shoot while jumping. Thus, by making our flat state machine a hierarchical one, we can more easily infer the rules of our character controller.
 
 Hopefully by now you can see how useful hierarchical state machines can be. The rest of this chapter will delve into how to use HSM to implement these types of state machines.
+
+## Drawing HSMs ##
+
+The images in the previous section displayed state nesting as concentric circles. Although this is useful for understanding the concept of hierarchical state machines, it's not practical to draw them this way for larger state machines with many levels of nesting. The rest of this book uses the output from plotHsm, which takes a different approach to representing state hierarchies. For instance, this state machine:
+
+![hsm-2](images/hsm-2.jpg)
+
+... looks like this using plotHsm:
+
+![drawing_hsms](images/drawing_hsms.cpp.dot.png)
+
+Here are some tips for understanding this output:
+- The number in parentheses is the depth level of the state
+- State colors are brighter for more deeply nested states
+- Solid lines represent *inner transitions* (from an outer state to an inner state)
+- Dotted lines represent *sibling transitions*
+
+Finally, plotHsm will group states together into *clusters* based on the state name: if a set of states share the same prefix followed by an underscore in their name, they will be grouped together. For instance:
+
+![drawing_hsms_clusters](images/drawing_hsms_clusters.cpp.dot.png)
+
+Because we've prefixed the state names for Crouch, Move, and Stand with "Locomotion_", plotHsm clusters the states into a box labelled "Locomotion". This can be especially useful in understanding larger state machines where you'll typically have many state clusters at the same depth level. Of course, it can be cumbersome to prefix all your state names this way, so we recommend doing it to group the deepest, or innermost, set of states.
+
 

@@ -49,12 +49,12 @@
 
 ### Chapter 2 - The H in HSM ###
 
-- Introduction
-	- Why hierarchical?
-	- being in many (dependent) states at the same time
-	- analogy: classes -> "is a" (noun/object) while states -> "is doing" (verb/action)
-	- you can be doing many things at the same time: being alive + platforming + jumping
+- **(DONE)** Introduction
 
+- **(DONE)** Why Use Hierarchical State Machines?
+
+- **(DONE)** Drawing HSMs
+	
 - Inner and Outer States
 
 - Inner transition
