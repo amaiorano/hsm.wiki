@@ -55,7 +55,7 @@
 
 - **(DONE)** Drawing HSMs
 	
-- Inner and Outer States
+- **(DONE)** Inner and Outer States
 
 - Inner transition
 	- example

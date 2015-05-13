@@ -57,3 +57,28 @@ Finally, plotHsm will group states together into *clusters* based on the state n
 Because we've prefixed the state names for Crouch, Move, and Stand with "Locomotion_", plotHsm clusters the states into a box labelled "Locomotion". This can be especially useful in understanding larger state machines where you'll typically have many state clusters at the same depth level. Of course, it can be cumbersome to prefix all your state names this way, so we recommend doing it to group the deepest, or innermost, set of states.
 
 
+## Inner and Outer States ##
+
+When talking (or writing) about hierarchical state machines, people often use the terms *parent* and *child* when describing the relationship between a state and its nested state. In HSM, we opt instead to use the terms *outer* and *inner* instead. We do this to avoid confusion with the fact that states are actually C++ polymorphic classes, so a parent/child relationship already exists at the class hierarchy level (e.g. any state is a *child* class of hsm::State).
+
+There are a few other terms we use to describe the relationships between states along with outer and inner: *sibling*, *immediate*, and *root*. The best way to define these is with an example:
+
+![drawing_hsms](images/drawing_hsms.cpp.dot.png)
+
+We can describe the state relationships in the state machine above as follows:
+- Shoot, Locomotion, Jump, Crouch, Move, and Stand are inner states of Alive
+- Shoot, Locomotion, and Jump are *inner* states of Alive
+- Shoot, Locomotion, and Jump are also *immediate inner* states of Alive
+- Crouch, Move, and Stand are *immediate inner* states of Locomotion
+- Alive is the *outer* state of Shoot, Locomotion, Jump, Crouch, Move, and Stand
+- Alive is the *immediate outer* state of Shoot, Locomotion, and Jump
+- Dead is **not** an outer state
+- Alive and Dead are *root* states of the state machine
+- Alive and Dead are *sibling* states
+- Shoot, Locomotion, Jump are *sibling* states
+- Crouch, Move, and Stand are *sibling* states
+- If you're in the Move state, you're also in the Locomotion state and the Alive state
+- If you're in the Shoot state, you're also in the Alive state
+
+This is the terminology that is used throughout this book as well as in the HSM code.
+
