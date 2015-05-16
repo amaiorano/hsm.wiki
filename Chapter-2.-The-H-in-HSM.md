@@ -7,11 +7,11 @@ In the first chapter, we learned how to use HSM to author *flat* state machines.
 
 The best way to understand why a hierarchical state machine is useful is with an example. Our example will be that of a typical state machine we'd build for a character controller in a video game. We first start out with a simple, flat state machine, much like the ones we saw in Chapter 1:
 
-![fsm-1](images/fsm-1.jpg)
+![fsm-1](images/ch2/fsm-1.jpg)
 
 We have 3 states with certain transitions between them. Both Stand and Move can transition between each other, based on speed, and if the character's health drops to 0, in either state we make sure to go to Dead. Now let's add a few more states and transitions:
 
-![fsm-2](images/fsm-2.jpg)
+![fsm-2](images/ch2/fsm-2.jpg)
 
 We've added 3 new states: Jump, Crouch, and Shoot. Although it looks like a big mess of arrows, if you look carefully, you will see that the transitions make sense: you can Jump, Crouch, or Shoot from both Stand and Move, and from all states, you must be able to go to Dead.
 
@@ -23,13 +23,13 @@ The problem with flat state machines is that all states are treated as independe
 
 Here's an example of what such a state machine could look like:
 
-![hsm-1](images/hsm-1.jpg)
+![hsm-1](images/ch2/hsm-1.jpg)
 
 As you can see, most states have been grouped into the new Alive state, which is now the only one that transitions to the Dead state. This is exactly what a hierarchical state machine is: it provides a way of nesting states within other states.
 
 Here's another version of this HSM with some more state nesting:
 
-![hsm-2](images/hsm-2.jpg)
+![hsm-2](images/ch2/hsm-2.jpg)
 
 In this version, we've grouped Stand, Move, and Crouch into a Locomotion state, which is itself an inner state of Alive. Not only has the number of transitions greatly reduced, it's much easier to understand the state machine. For instance, we can see that whether you're standing, crouching, or moving, you can start shooting, but you can't shoot while jumping. Thus, by making our flat state machine a hierarchical one, we can more easily infer the rules of our character controller.
 
@@ -40,11 +40,11 @@ Hopefully by now you can see how useful hierarchical state machines can be. The 
 
 The images in the previous section displayed state nesting as concentric circles. Although this is useful for understanding the concept of hierarchical state machines, it's not practical to draw them this way for larger state machines with many levels of nesting. The rest of this book uses the output from plotHsm, which takes a different approach to representing state hierarchies. For instance, this state machine:
 
-![hsm-2](images/hsm-2.jpg)
+![hsm-2](images/ch2/hsm-2.jpg)
 
 ... looks like this using plotHsm:
 
-![drawing_hsms](images/drawing_hsms.cpp.dot.png)
+![drawing_hsms](images/ch2/drawing_hsms.cpp.dot.png)
 
 Here are some tips for understanding this output:
 - The number in parentheses is the depth level of the state
@@ -54,7 +54,7 @@ Here are some tips for understanding this output:
 
 Finally, plotHsm will group states together into *clusters* based on the state name: if a set of states share the same prefix followed by an underscore in their name, they will be grouped together. For instance:
 
-![drawing_hsms_clusters](images/drawing_hsms_clusters.cpp.dot.png)
+![drawing_hsms_clusters](images/ch2/drawing_hsms_clusters.cpp.dot.png)
 
 Because we've prefixed the state names for Crouch, Move, and Stand with "Locomotion_", plotHsm clusters the states into a box labelled "Locomotion". This can be especially useful in understanding larger state machines where you'll typically have many state clusters at the same depth level. Of course, it can be cumbersome to prefix all your state names this way, so we recommend doing it to group the deepest, or innermost, set of states.
 
@@ -65,7 +65,7 @@ When talking (or writing) about hierarchical state machines, the terms *parent* 
 
 There are a few other terms we use to describe the relationships between states along with outer and inner: *sibling*, *immediate*, and *root*. The best way to define these is with an example:
 
-![drawing_hsms](images/drawing_hsms.cpp.dot.png)
+![drawing_hsms](images/ch2/drawing_hsms.cpp.dot.png)
 
 We can describe the state relationships in the state machine above as follows:
 - Shoot, Locomotion, Jump, Crouch, Move, and Stand are *inner* states of Alive
@@ -229,7 +229,7 @@ int main()
 
 Before we talk about the code, let's take a look at output from plotHsm for this state machine:
 
-![inner_entry_transition](images/inner_entry_transition.cpp.dot.png)
+![inner_entry_transition](images/ch2/inner_entry_transition.cpp.dot.png)
 
 Looking at this image, we can see that Alive and Dead are siblings, and that Move and Stand are also siblings. Locomotion, however, is an inner state of Alive, and both Move and Stand are inner states of Locomotion.
 
