@@ -57,11 +57,15 @@
 	
 - **(DONE)** Inner and Outer States
 
-- Inner transition
-	- example
+- The State Stack
 
-- InnerEntry transition
-	- example
+- InnerEntry Transitions
+  - example
+  - do this instead!
+
+- Inner Transitions
+  - example
+  - don't do it :)
 
 - ProcessStateTransitions Revisited
 	- the StateMachine class manages a stack of states
@@ -120,6 +124,9 @@
 - Introduction
 
 - Prefer InnerEntry + Sibling instead of Inner
+  - One way to think about inner entry transitions is to see them as a mechanism to start a new *flat* state machine at the next depth level on the state stack. Each level of the stack can be seen as a flat state machine that siblings between different states; and any state can start a new flat state machine at the next level underneath it.
+  OR
+  - The key to authoring hierarchical state machines is to think about them as flat state machines (i.e. that only allows for sibling transitions) where any state can itself contain another flat state machine. When you use InnerEntryTransition from a state, you are effectively starting up an inner flat state machine.
 
 - Scope data as deeply as possible (state, outer state, then owner)
 

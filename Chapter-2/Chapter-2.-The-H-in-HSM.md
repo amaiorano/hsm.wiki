@@ -1,6 +1,7 @@
 ## Introduction ##
 
-In the first chapter, we learned how to use HSM to author *flat* state machines. Although HSM is perfectly suited to creating flat state machines, it's *killer feature* is its built-in support for hierarchical state machines. In this chapter, we'll learn how to author hierarchical state machines with HSM.
+In the first chapter, we learned how to use HSM to author *flat* state machines. Although HSM is perfectly suited to creating flat state machines, it's main feature is its built-in support for hierarchical state machines. In this chapter, we'll learn what is a hierarchical state machine, and how to author them with HSM.
+
 
 ## Why Use Hierarchical State Machines? ##
 
@@ -34,6 +35,7 @@ In this version, we've grouped Stand, Move, and Crouch into a Locomotion state, 
 
 Hopefully by now you can see how useful hierarchical state machines can be. The rest of this chapter will delve into how to use HSM to implement these types of state machines.
 
+
 ## Drawing HSMs ##
 
 The images in the previous section displayed state nesting as concentric circles. Although this is useful for understanding the concept of hierarchical state machines, it's not practical to draw them this way for larger state machines with many levels of nesting. The rest of this book uses the output from plotHsm, which takes a different approach to representing state hierarchies. For instance, this state machine:
@@ -59,14 +61,14 @@ Because we've prefixed the state names for Crouch, Move, and Stand with "Locomot
 
 ## Inner and Outer States ##
 
-When talking (or writing) about hierarchical state machines, people often use the terms *parent* and *child* when describing the relationship between a state and its nested state. In HSM, we opt instead to use the terms *outer* and *inner* instead. We do this to avoid confusion with the fact that states are actually C++ polymorphic classes, so a parent/child relationship already exists at the class hierarchy level (e.g. any state is a *child* class of hsm::State).
+When talking (or writing) about hierarchical state machines, the terms *parent* and *child* will often be used when describing the relationship between a state and its nested state. In HSM, we use the terms *outer* and *inner* instead. We do this to avoid confusion with the fact that states are actually C++ polymorphic classes, so a parent/child relationship already exists at the class hierarchy level (e.g. every state is a *child* class of hsm::State).
 
 There are a few other terms we use to describe the relationships between states along with outer and inner: *sibling*, *immediate*, and *root*. The best way to define these is with an example:
 
 ![drawing_hsms](images/drawing_hsms.cpp.dot.png)
 
 We can describe the state relationships in the state machine above as follows:
-- Shoot, Locomotion, Jump, Crouch, Move, and Stand are inner states of Alive
+- Shoot, Locomotion, Jump, Crouch, Move, and Stand are *inner* states of Alive
 - Shoot, Locomotion, and Jump are *inner* states of Alive
 - Shoot, Locomotion, and Jump are also *immediate inner* states of Alive
 - Crouch, Move, and Stand are *immediate inner* states of Locomotion
@@ -81,4 +83,226 @@ We can describe the state relationships in the state machine above as follows:
 - If you're in the Shoot state, you're also in the Alive state
 
 This is the terminology that is used throughout this book as well as in the HSM code.
+
+
+## The State Stack ##
+
+Before we look at how to author hierarchical state machines, we must first discuss one of the key features of how HSM manages states: the *state stack*.
+
+Each StateMachine instance manages a stack of States instances. The first state pushed onto the stack is the outermost state, the next state pushed is its inner, and the last state pushed is the innermost state. A sibling transition will first *pop* the current state from the stack, and then *push* the target state back onto the stack, thus keeping it at the same depth. Inner and inner entry transitions, which we'll cover in the next few sections, are used to push inner states onto the stack. Every time a state is pushed onto the stack, it's OnEnter gets called.
+
+When a source state makes a sibling transition to a target state, the source state and its inners are all popped off the stack before the target state is pushed. This happens from innermost up to the source state, with OnExit being called on each state, giving each state a chance to clean itself up.
+
+Let's take the example from the previous section. After running ProcessStateTransitions, the state stack might look like this:
+
+|State Stack|
+|-----------|
+|Alive      |
+|Locomotion |
+|Stand      |
+
+If the player presses the movement input, the next call to ProcessStateTransitions would result in this state stack:
+
+|State Stack|
+|-----------|
+|Alive      |
+|Locomotion |
+|Move       |
+
+In this case, Stand made a sibling transition to Move, resulting in Stand::OnExit (pop) followed by Move::OnEnter (push). Now, if the character is killed, the next call to ProcessStateTransitions would result in this state stack:
+
+|State Stack|
+|-----------|
+|Dead       |
+
+This time, Alive made a sibling transition to Dead, resulting in Move::OnExit (pop), Locomotion::OnExit (pop), Alive::OnExit (pop), and finally Dead::OnEnter (push).
+
+In the next couple of sections, we'll learn about the two types of transitions used to push inner states.
+
+
+## InnerEntry Transitions ##
+
+So far, the only type of transition we have seen is the *sibling* transition, which is used to exit a state and enter another state. In this section, we introduce the *inner entry* transition, which is used to enter a *new* inner state. Let's start with some code:
+
+```cpp
+// inner_entry_transition.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class MyOwner
+{
+public:
+	MyOwner();
+	void UpdateStateMachine();
+
+	void Die() { mDead = true; }
+
+private:
+	bool IsDead() const { return mDead; } // Stub
+	bool PressedMove() const { return false; } // Stub
+
+	bool mDead;
+
+	friend struct MyStates;
+	StateMachine mStateMachine;
+};
+
+struct MyStates
+{
+	struct BaseState : StateWithOwner<MyOwner>
+	{
+	};
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().IsDead())
+				return SiblingTransition<Dead>();
+
+			return InnerEntryTransition<Locomotion>();
+		}
+	};
+
+	struct Dead : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return NoTransition();
+		}
+	};
+
+	struct Locomotion : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().PressedMove())
+				return SiblingTransition<Move>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Move : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (!Owner().PressedMove())
+				return SiblingTransition<Stand>();
+
+			return NoTransition();
+		}
+	};
+};
+
+MyOwner::MyOwner()
+	: mDead(false)
+{
+	mStateMachine.Initialize<MyStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void MyOwner::UpdateStateMachine()
+{
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+int main()
+{
+	MyOwner myOwner;
+	myOwner.UpdateStateMachine();
+	myOwner.Die();
+	myOwner.UpdateStateMachine();
+}
+```
+
+Before we talk about the code, let's take a look at output from plotHsm for this state machine:
+
+![inner_entry_transition](images/inner_entry_transition.cpp.dot.png)
+
+Looking at this image, we can see that Alive and Dead are siblings, and that Move and Stand are also siblings. Locomotion, however, is an inner state of Alive, and both Move and Stand are inner states of Locomotion.
+
+Now notice that although both Stand and Move are inner states of Locomotion, there is only one arrow going from Locomotion to Stand, but none from Locomotion to Move. The reason for this is that Locomotion makes an *inner entry* transition to Stand. We can see this when looking at the code for state Locomotion:
+
+```cpp
+	struct Locomotion : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+```
+
+When a state returns an InnerEntryTransition\<TargetState>, the state machine will enter TargetState **if no other inner state has been entered yet**.
+
+In other words, if a state at depth D on the state stack returns InnerEntryTransition\<TargetState>, as long as there is no state at depth D+1, TargetState will be created and pushed onto the stack. The next time the same state returns InnerEntryTransition\<TargetState>, because an inner state has already been pushed, this transition will be ignored.
+
+Back to our example, Locomotion will always return InnerEntryTransition\<Stand>() from its GetTransition function; but the inner transition will only happen the first time it's returned, at which point Stand will be created as an inner state. Now Stand is free to make sibling transitions:
+
+```cpp
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().PressedMove())
+				return SiblingTransition<Move>();
+
+			return NoTransition();
+		}
+	};
+```
+
+We can see that if the user presses the move input, Stand will sibling to Move. When this occurs, Move will be the current inner state of Locomotion. Note that even though Locomotion::GetTransition will continue to return InnerEntryTransition\<Stand>(), this will have no effect; Move will remain its current inner state.
+
+
+### Inners and Trace Output ###
+
+As usual, we've set up the state machine to output basic level tracing:
+
+```cpp
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+```
+
+Which produces this output:
+
+```
+HSM_1_TestHsm: Init    : struct MyStates::Alive
+HSM_1_TestHsm:  Entry   : struct MyStates::Locomotion
+HSM_1_TestHsm:   Entry   : struct MyStates::Stand
+HSM_1_TestHsm: Sibling : struct MyStates::Dead
+```
+
+The first thing to note is that the output is indented with respect to the state depth on the stack. We can clearly see that Alive made an inner entry transition to Locomotion, and Locomotion also made an inner entry to Stand. Finally, we see that there was a sibling transition to Dead, and since it's indendation level matches that of Alive, we know that Alive must have made that transition.
+
+The Alive to Dead sibling transition implies that Stand, Locomotion, and Alive were all popped from the stack (and OnExit called on each). If you wish to see this, you can change the trace level from Basic to Diagnostic as follows:
+
+```cpp
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Diagnostic);
+```
+
+Now the output becomes:
+
+```
+HSM_1_TestHsm: Init    : struct MyStates::Alive
+HSM_1_TestHsm:  Entry   : struct MyStates::Locomotion
+HSM_1_TestHsm:   Entry   : struct MyStates::Stand
+HSM_2_TestHsm:   Pop     : struct MyStates::Stand
+HSM_2_TestHsm:  Pop     : struct MyStates::Locomotion
+HSM_2_TestHsm: Pop     : struct MyStates::Alive
+HSM_1_TestHsm: Sibling : struct MyStates::Dead
+```
+
+We can now see 3 more "Pop" lines for Stand, Locomotion, and Alive. Although this is useful for understanding how the HSM works, once you're used to it, you can easily infer when states are popped, which is why these lines are not part of the Basic trace output.
 
