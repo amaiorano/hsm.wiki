@@ -57,11 +57,10 @@
 	
 - **(DONE)** Inner and Outer States
 
-- The State Stack
+- **(DONE)** - The State Stack
 
-- InnerEntry Transitions
+- **(DONE)** - InnerEntry Transitions
   - example
-  - do this instead!
 
 - Inner Transitions
   - example
@@ -73,7 +72,6 @@
 		- explicit: you can query the state stack
 		- implicit: state stack is modified only via transitions
 	- the algorithm
-	
 	
 - UpdateStates Revisited
 	- calls Update on states from outermost to innermost
