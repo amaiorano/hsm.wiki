@@ -1,3 +1,8 @@
+## Introduction ##
+
+This chapter will walk you through the basics of using HSM. To keep things simple, we will learn how to author single-hierarchy (aka *flat*) state machines here, and will cover hierarchical state machines in the next chapter.
+
+
 ## The Simplest State Machine ##
 
 Let's start with the simplest state machine we can write.
