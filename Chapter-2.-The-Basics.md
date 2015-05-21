@@ -7,8 +7,8 @@ This chapter will walk you through the basics of using HSM. To keep things simpl
 
 Let's start with the simplest state machine we can write.
 
-```c++
-// main.cpp
+```cpp
+// simplest_state_machine.cpp
 
 #include "hsm/statemachine.h"
 
@@ -42,7 +42,7 @@ This is about as simple as it gets. Now let's make this state machine actually d
 Let's add some states and transitions.
 
 ```cpp
-// main.cpp
+// states_and_transitions.cpp
 
 #include "hsm/statemachine.h"
 
@@ -101,6 +101,14 @@ HSM_1_TestHsm: Sibling : struct Third
 
 The debug output displays the transitions being made. The initial transition to First is followed by two sibling transitions, First to Second, and Second to Third.
 
+Let's also take a look at the plotHsm output for this state machine:
+
+![states_and_transitions.cpp.dot.png](images/ch2/states_and_transitions.cpp.dot.png)
+
+The plot of this state machines shows our three states, with dotted arrows signifying sibling transitions that can be made: First can transition to Second, and Second to Third.
+
+> NOTE: The plots for the examples in this chapter are too simple to be useful; however, in the next chapter, we make extensive use of plotHsm to better understand the hierarhical state machines presented.
+
 Pretty simple so far, right? Obviously there are many details missing, but we'll get to that soon enough!
 
 
@@ -137,6 +145,8 @@ struct First : State
 It would be nice to order the states any way we'd like; in this case, it would be easier to understand the state machine if First came before Second, and Second before Third. We might be able to do it with some forward declarations, but it's also nice having to declare our states only once. Well, as it turns out, we can have our cake and eat it too, by nesting our states within a struct:
 
 ```cpp
+// improving_readability.cpp
+
 #include "hsm/statemachine.h"
 
 using namespace hsm;
@@ -188,9 +198,17 @@ The reason this works is because of how template argument dependent name lookup 
 
 The base hsm::State provides two virtual hooks for when a state is entered and exited: OnEnter and OnExit respectively. These can be used to initialize or deinitalize data, systems, etc.
 
-Here's a snippet of our example code with OnEnter/OnExit pairs added to the three states:
+Here's our previous example code with OnEnter/OnExit pairs added to the three states:
 
 ```cpp
+// state_onenter_onexit.cpp
+
+#include <cstdio>
+#include "hsm/statemachine.h"
+using namespace hsm;
+
+struct MyStates
+{
 	struct First : State
 	{
 		virtual void OnEnter()
@@ -244,6 +262,15 @@ Here's a snippet of our example code with OnEnter/OnExit pairs added to the thre
 			return NoTransition();
 		}
 	};
+};
+
+int main()
+{
+	StateMachine stateMachine;
+	stateMachine.Initialize<MyStates::First>();
+	stateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+	stateMachine.ProcessStateTransitions();
+}
 ```
 
 The output from running the program:
@@ -294,7 +321,8 @@ while (!done)
 The important part is to note that the function will keep transitioning between states until there are no more transitions to be made. The following example shows how this works:
 
 ```cpp
-// main.cpp
+// process_state_transitions.cpp
+
 #include <cstdio>
 #include "hsm/statemachine.h"
 using namespace hsm;
@@ -392,7 +420,8 @@ A final note on State::GetTransition: this function's role is simply to return w
 When you need a state to perform some actions *while in that state*, you can implement the virtual Update function. This function will be called on the *current* state when StateMachine::UpdateStates is called:
 
 ```cpp
-// main.cpp
+// update_states.cpp
+
 #include <cstdio>
 #include "hsm/statemachine.h"
 using namespace hsm;
@@ -515,7 +544,8 @@ So far in our examples, we've created a single StateMachine instance directly in
 Let's take a look at an example that is functionally equivalent to the one in the last section, except this time we've added an owner:
 
 ```cpp
-// main.cpp
+// ownership_basic_usage.cpp
+
 #include <cstdio>
 #include "hsm/statemachine.h"
 using namespace hsm;
@@ -722,6 +752,7 @@ Now let's take a look at our states. Previously, states First and Second would r
 
 Since GetStateMachine().GetOwner() returns the void* pointer we set earlier via StateMachine::Initialize, we need to cast it to MyOwner* so that we can call owner->GetPlaySequence(). In the next section, we'll see how to get rid of this casting.
 
+
 ### Easier Owner Access ###
 
 As we saw in the last example, we need to reinterpret_cast the void* owner pointer in state code like so:
@@ -766,7 +797,8 @@ Notice that First now derives from StateWithOwner\<MyOwner>. This template class
 Although deriving each state class from StateWithOwner\<> works, we recommend creating a new base class that derives from StateWithOwner\<>, and having each state derive from that class. This not only makes the code a little less verbose, but having a base class for your states is useful for adding shared functionality. Here's the full example using a base state class:
 
 ```cpp
-// main.cpp
+// ownership_easier_owner_access.cpp
+
 #include <cstdio>
 #include "hsm/statemachine.h"
 using namespace hsm;
@@ -888,7 +920,8 @@ It would be great if states could just access their owner's privates directly wi
 Here's our previous example modified to use this technique:
 
 ```cpp
-// main.cpp
+// ownership_access_owner_privates.cpp
+
 #include <cstdio>
 #include "hsm/statemachine.h"
 using namespace hsm;
@@ -1012,7 +1045,8 @@ So far, we've seen how states can access data stored on their owner instance. Th
 This example shows how we can store data on a state, and how its lifetime is managed:
 
 ```cpp
-// main.cpp
+// storing_data.cpp
+
 #include <cstdio>
 #include <string>
 #include "hsm/statemachine.h"
@@ -1091,4 +1125,3 @@ HSM_1_TestHsm: Sibling : struct MyStates::Second
 We can see that the Foo instance in First gets created when entering First, and destroyed when sibling from First to Second.
 
 When it comes to storing data for your state machine, you should try to reduce its scope to where its needed. If you only need data on one state, make it data members of that state. If it needs to be accessed by all (or most) states, it makes sense to store it on the owner. What about scoping data to a subset of states? This will be covered in the next chapter when we introduce the concept of hierarchical state machines.
-

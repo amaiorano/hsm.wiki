@@ -63,7 +63,7 @@ python plotHsm.py drawing_hsms.cpp
 
 This would produce and open an image like this:
 
-![drawing_hsms](images/ch2/drawing_hsms.cpp.dot.png)
+![drawing_hsms](images/ch3/drawing_hsms.cpp.dot.png)
 
 The script works by running the hsmToDot.py script to produce a GraphViz "dot" file, then uses GraphViz to render it to an image, and finally opens the image in the default image viewer.
 
