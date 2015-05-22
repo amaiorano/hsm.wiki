@@ -140,7 +140,7 @@ public:
 	void Die() { mDead = true; }
 
 private:
-	bool IsDead() const { return mDead; } // Stub
+	bool IsDead() const { return mDead; }
 	bool PressedMove() const { return false; } // Stub
 
 	bool mDead;
@@ -227,7 +227,7 @@ int main()
 }
 ```
 
-Before we talk about the code, let's take a look at output from plotHsm for this state machine:
+Before we talk about the code, let's take a look at plotHsm output for this state machine:
 
 ![inner_entry_transition](images/ch3/inner_entry_transition.cpp.dot.png)
 
@@ -247,7 +247,7 @@ Now notice that although both Stand and Move are inner states of Locomotion, the
 
 When a state returns an InnerEntryTransition\<TargetState>, the state machine will enter TargetState **if no other inner state has been entered yet**.
 
-In other words, if a state at depth D on the state stack returns InnerEntryTransition\<TargetState>, as long as there is no state at depth D+1, TargetState will be created and pushed onto the stack. The next time the same state returns InnerEntryTransition\<TargetState>, because an inner state has already been pushed, this transition will be ignored.
+In other words, if a state at depth D on the state stack returns InnerEntryTransition\<TargetState>, as long as there is no state yet at depth D+1, TargetState will be created and pushed onto the stack. The next time the same state returns InnerEntryTransition\<TargetState>, because an inner state has already been pushed, this transition will be ignored.
 
 Back to our example, Locomotion will always return InnerEntryTransition\<Stand>() from its GetTransition function; but the inner transition will only happen the first time it's returned, at which point Stand will be created as an inner state. Now Stand is free to make sibling transitions:
 
@@ -284,9 +284,9 @@ HSM_1_TestHsm:   Entry   : struct MyStates::Stand
 HSM_1_TestHsm: Sibling : struct MyStates::Dead
 ```
 
-The first thing to note is that the output is indented with respect to the state depth on the stack. We can clearly see that Alive made an inner entry transition to Locomotion, and Locomotion also made an inner entry to Stand. Finally, we see that there was a sibling transition to Dead, and since it's indendation level matches that of Alive, we know that Alive must have made that transition.
+The first thing to note is that the output is indented with respect to the state depth on the stack. We can clearly see that Alive made an inner entry transition to Locomotion, and Locomotion also made an inner entry to Stand. Finally, we see that there was a sibling transition to Dead, and since it's indentation level matches that of Alive, we know that Alive must have made that transition.
 
-The Alive to Dead sibling transition implies that Stand, Locomotion, and Alive were all popped from the stack (and OnExit called on each). If you wish to see this, you can change the trace level from Basic to Diagnostic as follows:
+The Alive to Dead sibling transition implies that Stand, Locomotion, and Alive were all popped from the stack (and OnExit called on each). If you wish to see this explicitly, you can change the trace level from Basic to Diagnostic as follows:
 
 ```cpp
 	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Diagnostic);
@@ -304,5 +304,211 @@ HSM_2_TestHsm: Pop     : struct MyStates::Alive
 HSM_1_TestHsm: Sibling : struct MyStates::Dead
 ```
 
-We can now see 3 more "Pop" lines for Stand, Locomotion, and Alive. Although this is useful for understanding how the HSM works, once you're used to it, you can easily infer when states are popped, which is why these lines are not part of the Basic trace output.
+We now see three new "Pop" lines for Stand, Locomotion, and Alive. Although this is useful for understanding how the HSM works, once you're used to it, you can easily infer when states are popped, which is why these lines are not part of the Basic trace output.
 
+
+## Inner Transitions ##
+
+In the previous section, we covered the InnerEntryTransition, which is used to push an inner state only if there is no inner state yet on the stack. The more generalized InnerTransition, on the other hand, is used to force an inner state onto the state stack, regardless of what's on it.
+
+More specifically: when InnerTransition\<TargetState> is returned from GetTransition, the state machine makes sure that TargetState becomes (or remains) the inner state. If there is no inner state yet, TargetState gets pushed. If the inner state is already TargetState, nothing happens. If the inner state is not TargetState, the current inner state - along with all its inners - are popped off the stack (from innermost out), and TargetState is then pushed.
+
+Let's take a look at an example:
+
+```cpp
+// inner_transition.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class MyOwner
+{
+public:
+	MyOwner();
+	void UpdateStateMachine();
+
+	void Die() { mDead = true; }
+	void SetMove(bool enable) { mMove = enable; }
+
+private:
+	bool IsDead() const { return mDead; }
+	bool PressedMove() const { return mMove; }
+
+	bool mDead;
+	bool mMove;
+
+	friend struct MyStates;
+	StateMachine mStateMachine;
+};
+
+struct MyStates
+{
+	struct BaseState : StateWithOwner<MyOwner>
+	{
+	};
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().IsDead())
+				return SiblingTransition<Dead>();
+
+			return InnerEntryTransition<Locomotion>();
+		}
+	};
+
+	struct Dead : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return NoTransition();
+		}
+	};
+
+	struct Locomotion : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().PressedMove())
+				return InnerTransition<Move>();
+			else
+				return InnerTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+	};
+
+	struct Move : BaseState
+	{
+	};
+};
+
+MyOwner::MyOwner()
+	: mDead(false)
+	, mMove(false)
+{
+	mStateMachine.Initialize<MyStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void MyOwner::UpdateStateMachine()
+{
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+int main()
+{
+	MyOwner myOwner;
+	myOwner.UpdateStateMachine();
+	
+	printf("Set Move = true\n");
+	myOwner.SetMove(true);
+	myOwner.UpdateStateMachine();
+	
+	printf("Set Move = false\n");
+	myOwner.SetMove(false);
+	myOwner.UpdateStateMachine();
+}
+```
+
+This example is the same as the one from the InnerEntryTransition section, except we've modified how the Stand and Move states are transitioned to. In the previous section, Locomotion made an InnerEntryTransition to Stand, and then Stand and Move would sibling to each other based on the result of Owner().PressedMove():
+
+```cpp
+	struct Locomotion : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().PressedMove())
+				return SiblingTransition<Move>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Move : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (!Owner().PressedMove())
+				return SiblingTransition<Stand>();
+
+			return NoTransition();
+		}
+	};
+```
+
+In the current example, Locomotion uses InnerTransition to select which inner state will be pushed on the stack:
+
+```cpp
+	struct Locomotion : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().PressedMove())
+				return InnerTransition<Move>();
+			else
+				return InnerTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+	};
+
+	struct Move : BaseState
+	{
+	};
+```
+
+The main difference is that Locomotion decides whether Stand or Move should be the current inner state by using InnerTransition. Formerly, Locomotion only decided which of these states to *start* in - Stand in our case - by returning an InnerEntryTransition to that state; afterwards, Stand and Move used SiblingTransitions to decide which state should be the current inner of Locomotion.
+
+In main, we toggle the 'move' variable to see these inner transitions in action:
+
+```cpp
+int main()
+{
+	MyOwner myOwner;
+	myOwner.UpdateStateMachine();
+	
+	printf("Set Move = true\n");
+	myOwner.SetMove(true);
+	myOwner.UpdateStateMachine();
+	
+	printf("Set Move = false\n");
+	myOwner.SetMove(false);
+	myOwner.UpdateStateMachine();
+}
+```
+
+This produces the following output:
+
+```
+HSM_1_TestHsm: Init    : struct MyStates::Alive
+HSM_1_TestHsm:  Entry   : struct MyStates::Locomotion
+HSM_1_TestHsm:   Inner   : struct MyStates::Stand
+Set Move = true
+HSM_1_TestHsm:   Inner   : struct MyStates::Move
+Set Move = false
+HSM_1_TestHsm:   Inner   : struct MyStates::Stand
+```
+
+We can see from this output that Locomotion first makes an InnerTransition to Stand, then after we set the move field to true, Locomotion "inners" to Move, and finally after resetting the move field, Locomotion inners back to Stand.
+
+The plotHsm output for this example is a little different from the last one:
+
+![inner_transition.cpp.dot.png](images/ch3/inner_transition.cpp.dot.png)
+
+There are now two arrows indicating InnerTransitions from Locomotion to Move and Stand. Note that the InnerEntryTransition arrow from Alive to Locomotion is thicker than the InnerTransition arrows from Locomotion to Move and Stand.
