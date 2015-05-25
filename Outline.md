@@ -73,10 +73,13 @@
 - **(DONE)** - InnerEntry Transitions
   - example
 
-- Inner Transitions
+- **(DONE)** - Inner Transitions
   - example
   - don't do it :)
 
+- **(DONE)** - State Stack Queries
+  - IsInState, IsInInnerState, etc.
+  
 - ProcessStateTransitions Revisited
   - the StateMachine class manages a stack of states
     - this is what makes it hierarchical
@@ -86,9 +89,6 @@
 
 - UpdateStates Revisited
   - calls Update on states from outermost to innermost
-
-- State stack queries
-  - IsInState, IsInInnerState, etc.
 
 - Summary
 
@@ -114,10 +114,11 @@
 - Share functions via base states
   - Starting with StateWithOwner<T>, but also for any set of states
   
-- Reusable states
-
 - Deferred transitions
   - storing Transitions to later return them in GetTransition
+  
+- Reusable states
+	- Made possible with StateArgs + Deferred transitions
 
 - Parallel HSMs
   - single HSM solves problem of being in many interdependent states
@@ -147,5 +148,8 @@
 
 - Prefer inner states over inheriting states
   - talk about the two orthogonal axes: state stack vs inheritance chain. Confusing to mix both. Can be simpler to use the state stack: don't worry about forgetting to chaining virtual overrides, for example.
+  
+- Do as much as possible within a single ProcessStateTransitions (within a single frame, rather than over multiple frames)
+	- Use transient 'Done' states instead of setting bools
 
 - Summary
