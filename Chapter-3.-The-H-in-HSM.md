@@ -512,3 +512,35 @@ The plotHsm output for this example is a little different from the last one:
 ![inner_transition.cpp.dot.png](images/ch3/inner_transition.cpp.dot.png)
 
 There are now two arrows indicating InnerTransitions from Locomotion to Move and Stand. Note that the InnerEntryTransition arrow from Alive to Locomotion is thicker than the InnerTransition arrows from Locomotion to Move and Stand.
+
+
+## State Stack Queries ##
+
+When implementing state machines, there are many instances in which you need to query the current state stack. In this section, we'll take a look at the functions HSM provides for this purpose.
+
+The most basic query is "are we in a given state?". For this, use StateMachine::IsInState\<StateType>, which returns true if StateType is anywhere on the state stack. For instance, given the following state stack:
+
+|State Stack|
+|-----------|
+|Alive      |
+|Locomotion |
+|Stand      |
+
+Then ```mStateMachine.IsInState<Alive>();```, ```mStateMachine.IsInState<Locomotion>()```, and ```mStateMachine.IsInState<Stand>()``` would all return true, but ```mStateMachine.IsInState<Move>()``` would return false.
+
+Another useful query function is StateMachine::GetState\<StateType>, which returns a pointer to StateType if StateType is found on the stack, otherwise it returns NULL. This allows you to both check if you are in a given state *and* access members on that state, which means you can keep state-specific functions and data scoped to the state itself.
+
+That covers the query functions available on the StateMachine class, but there are more available from the State class that can be used from *within* states (typically from GetTransition):
+
+- State::GetState\<StateType> simply forwards to the same functions on the StateMachine class. This function can be useful when a state is interested in knowing whether a specific state is *anywhere* on the stack. However, the functions described below narrow the search direction, and are typically more useful and optimal.
+
+- State::GetOuterState\<StateType> is similar to GetState except it searches the state stack starting from the current state's immediate outer to the outermost. This function is typically used when inner states need to access members from a common outer state.
+
+- State::GetInnerState\<StateType> is similar to GetState except it searches the state stack from the current state's immediate inner to the innermost. This function is typically used when a state needs to make a sibling transition based on the existence of an inner state on the stack.
+
+- State::GetImmediateInnerState\<StateType> is similar to GetInnerState, except it only checks for the existence of StateType at the current state's depth + 1 on the stack. This is useful when you know the target state is an immediate inner, and is mostly an optimization over GetInnerState as it doesn't search all inners.
+
+Finally, State provides analogues to the above functions that check for the existence of a state: IsInState, IsInOuterState, IsInInnerState, and IsInImmediateInnerState.
+
+We will see these state stack query functions in action in future examples.
+
