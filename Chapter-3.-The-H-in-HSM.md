@@ -544,3 +544,147 @@ Finally, State provides analogues to the above functions that check for the exis
 
 We will see these state stack query functions in action in future examples.
 
+
+## ProcessStateTransitions Revisited ##
+
+In Chapter 2, we covered the basics of the StateMachine::ProcessStateTransitions function, but only to the extent of how it behaves with non-hierarchical (flat) state machines. In this section, we present the complete algorithm that takes into account the state stack, as well as InnerEntry and Inner transitions.
+
+Note that this is perhaps the most important section in this book as it details the *execution model* of HSM. To build effective state machines, it is important to understand how states are created/destroyed, and how transitions are processed.
+
+
+### Algorithm ###
+
+In Chapter 2, we presented the following pseudo-code to explain how StateMachine::ProcessStateTransitions works:
+
+```
+done = false
+while (!done)
+	transition = currState.GetTransition()
+	if (transition != NoTransition)
+		currState.OnExit()
+		currState = transition.GetTargetState()
+		currState.OnEnter()
+	else
+		done = true
+```
+
+This pseudo-code was enough to understand how HSM processes non-hierarchical (flat) state machines. We now expand this code to see how it handles hierarchical state machines:
+
+```
+function ProcessStateTransitions
+{
+	if stateStack.IsEmpty()
+		CreateAndPushInitialState()
+		
+	bool stackModified = true
+	
+	while (stackModified)
+	{
+		stackModified = ProcessStateTransitionsOnce()
+	} 
+}
+
+function ProcessStateTransitionsOnce
+{
+	for (depth = 0; depth < stateStack.size(); ++depth)
+	{
+		State* currState = GetStateAtDepth(depth)
+		Transition transition = currState->GetTransition()
+
+		if transition.Type() == NoTransition
+		{
+			continue // Move to next inner
+		}
+		
+		else if transition.Type() == Inner
+		{
+			if transition.TargetState() == GetStateAtDepth(depth + 1)
+			{
+				continue // Inner is already target state, move to next inner
+			}
+			else
+			{
+				// Pop all states under us and push target
+				PopStatesToDepth(depth + 1) // Invokes OnExit on each state, then pops
+				PushState(CreateState(transition.TargetState())) // Pushes to stack, then calls OnEnter
+				
+				return true // State stack was modified
+			}
+		}
+		
+		else if transition.Type() == InnerEntry
+		{
+			// If current state has no inner (is currently the innermost), then push the entry state
+			if GetStateAtDepth(depth + 1) == NULL
+			{
+				State* targetState = CreateState(transition.TargetState())
+				PushState(targetState) // Pushes to stack, then calls OnEnter
+				
+				return true // State stack was modified
+			}
+		}
+		
+		else if transition.Type() == Sibling
+		{
+			// Pop all states under and including current, then push target state		
+			PopStatesToDepth(depth)
+			State* targetState = CreateState(transition)
+			PushState(targetState) // Pushes to stack, then calls OnEnter
+			
+			return true // State stack was modified
+		}
+	}
+	
+	return false // State stack was not modified
+}
+```
+
+This version of ProcessStateTransitions is certainly longer than the one we presented in Chapter 2. However, it should be fairly straightforward, and it's the same code you'll find in the StateMachine implementation, only simplified to help focus on the important parts.
+
+The first thing you'll probably notice is that the process is broken down into two functions. We'll begin by focusing on ProcessStateTransitionsOnce. This function's role is to process each state on the stack from outermost (at depth 0) to innermost, invoking GetTransition on each state, and as soon as a state returns a transition that would modify the state stack, it performs the transition and returns ```true``` to signal that a modification was made. If no state returns a transition that would modify the current state stack, the function returns ```false``` to signal that no modification was made.
+
+For each transition type, we can see how the state stack is manipulated. There should be no surprises here; how the stack is manipulated corresponds to how each transition was defined earlier in this chapter. Note that Sibling transitions *always* modify the state stack, while InnerEntry transitions only modify the stack if there's no inner state yet, and Inner transitions only modify the stack when the current inner state is not already the target state.
+
+Now keeping in mind that ProcessStateTransitionsOnce returns whether or not the state stack was modified, ProcessStateTransition simply calls ProcessStateTransitionsOnce in a loop until the latter returns false. Effectively, ProcessStateTransition's role is to keep processing state transitions on the stack from outermost to innermost (via ProcessStateTransitionsOnce) until there are no more transitions that modify the stack. When this happens, we say that the state stack has *settled*.
+
+
+### Rationale ###
+
+Let's talk about the rationale behind some of the decisions in the ProcessStateTransition algorithm.
+
+First, why does ProcessStateTransition need to keep iterating over the state stack until the stack has settled? Why not simply run through the stack once by just calling ProcessStateTransitionOnce one time? The main reason is consistency: all things being equal, if you call StateMachine::ProcessStateTransitions twice, the second call should effectively be a "no-op" (i.e. should not modify the state stack).
+
+To understand why this is important, let's say in a game, an enemy deals damage to the player, dropping his health value to 0. It is entirely possibly that the state machine would need to process its transitions from outer to inner more than once to get itself into the Dead state. If we did not make sure to keep processing transitions until the state stack is settled, then for one or more frames, the player would have a health value of 0, but would not be in the Dead state. This type of inconsistency usually results in bugs that are difficult to understand. In effect, what we want is a 1:1 mapping between external data and the state stack: if health is 0, we should be in the Dead state after calling ProcessStateTransitions.
+
+> NOTE: The fact that ProcessStateTransitions works this way is also useful in that it allows for transitions to so-called "transient" states: a state that will never remain on the stack once it has settled. A typical example is a "done" state, which is covered in more detail in Chapter 5 [TODO: link to section in Chapter 5].
+
+Another question that is often asked about the ProcessStateTransition algorithm is: why are transitions processed from outer to inner, rather than from inner to outer? The reason has to do with how a hierarhical state machine is typically organized: an outer state represents a more global state, while an inner states represent a more localized state. Outer states make "bigger" - or more important - decisions than inner states, so they are processed first - they have priority. For instance, in most of our examples in this chapter, Alive is an outermost state, and no matter what inner states are currently on the stack, Alive will always sibling to Dead if health drops to 0. This transition is a high-priority transition, and thus is processed before inner transitions.
+
+
+### Implications ###
+
+Let's discuss some of the important implications of how the ProcessStateTransitions algorithm keeps processing transitions until the state stack has settled.
+
+First of all, keep in mind that State::GetTransition can be called more than once on any given state during a single call to StateMachine::ProcessStateTransitions. As a result, GetTransition is not a good place to execute "update" logic - for that, use the State::Update function instead, which is guaranteed to only get called once on each state. GetTransition should really only return what transition to make by reading/polling state data. In other words, GetTransition should generally have no side-effects apart from returning a transition that modifies the state stack.
+
+Secondly, it's possible to end up in an infinite transition loop - one where the state stack never settles. A simple example is one where state A siblings to B if boolean variable foo is true, and B siblings to A is foo is false. Fortunately, infinite transition loops like these are detected and reported by HSM via an assertion, and with the help of the trace output, are usually easy enough to understand and correct. [TODO: link to Chapter 4 - Deferred Transitions for one way to break such infinite transition loops]
+	
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

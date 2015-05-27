@@ -68,19 +68,19 @@
   
 - **(DONE)** Inner and Outer States
 
-- **(DONE)** - The State Stack
+- **(DONE)** The State Stack
 
-- **(DONE)** - InnerEntry Transitions
+- **(DONE)** InnerEntry Transitions
   - example
 
-- **(DONE)** - Inner Transitions
+- **(DONE)** Inner Transitions
   - example
   - don't do it :)
 
-- **(DONE)** - State Stack Queries
+- **(DONE)** State Stack Queries
   - IsInState, IsInInnerState, etc.
   
-- ProcessStateTransitions Revisited
+- **(DONE)** ProcessStateTransitions Revisited
   - the StateMachine class manages a stack of states
     - this is what makes it hierarchical
     - explicit: you can query the state stack
