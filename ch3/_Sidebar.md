@@ -20,3 +20,4 @@
   - [Algorithm](#algorithm)
   - [Rationale](#rationale)
   - [Implications](#implications)
+- [UpdateStates Revisited](#updatestates-revisited)

@@ -670,21 +670,120 @@ First of all, keep in mind that State::GetTransition can be called more than onc
 Secondly, it's possible for ProcessStateTransitions to end up in an infinite transition loop - one where the state stack never settles. A simple example is one where state A siblings to B if boolean variable foo is true, and B siblings to A is foo is false. Fortunately, infinite transition loops like these are detected and reported by HSM via an assertion, and with the help of the trace output, are usually easy enough to understand and correct. [TODO: link to Chapter 4 - Deferred Transitions for one way to break such infinite transition loops]
 	
 
+## UpdateStates Revisited ##
 
+In Chapter 2, we learned that StateMachine::UpdateStates can be used to invoke State::Update on the current state in a flat state machine. More generally, what StateMachine::UpdateStates actually does is invoke State::Update on each state on the state stack from outermost to innermost.
 
+Let's take a look at an example of how UpdateStates works:
 
+```cpp
+// revisit_update_states.cpp
 
+#include "hsm/statemachine.h"
 
+using namespace hsm;
 
+class MyOwner
+{
+public:
+	MyOwner();
+	void UpdateStateMachine();
 
+private:
+	friend struct MyStates;
+	StateMachine mStateMachine;
+};
 
+struct MyStates
+{
+	struct BaseState : StateWithOwner<MyOwner>
+	{
+	};
+	
+	struct A : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<B>();
+		}
 
+		virtual void Update()
+		{
+			printf("A::Update\n");
+		}
+	};
 
+	struct B : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<C>();
+		}
 
+		virtual void Update()
+		{
+			printf("B::Update\n");
+		}
+	};
 
+	struct C : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<D>();
+		}
 
+		virtual void Update()
+		{
+			printf("C::Update\n");
+		}
+	};
 
+	struct D : BaseState
+	{
+		virtual void Update()
+		{
+			printf("D::Update\n");
+		}
+	};
+};
 
+MyOwner::MyOwner()
+{
+	mStateMachine.Initialize<MyStates::A>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
 
+void MyOwner::UpdateStateMachine()
+{
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
 
+int main()
+{
+	MyOwner myOwner;
+	myOwner.UpdateStateMachine();
+}
+```
 
+Here's the output from this example:
+
+```
+HSM_1_TestHsm: Init    : struct MyStates::A
+HSM_1_TestHsm:  Entry   : struct MyStates::B
+HSM_1_TestHsm:   Entry   : struct MyStates::C
+HSM_1_TestHsm:    Entry   : struct MyStates::D
+A::Update
+B::Update
+C::Update
+D::Update
+```
+
+From this output, we can clearly see that Update gets called from outermost to innermost.
+
+The State::Update function is where a state should perform whatever actions are relevant to that state. In the context of a hierarchical state machine, this allows you to encapsulate a state's behaviour where it belongs - in the state itself.
+
+Also keep in mind that StateMachine::UpdateStates is invoked after StateMachine::ProcessStateTransitions, which means that State::Update is only called on states once the stack has settled. This means it's possible for certain states to *never* have State::Update called on them, even if transitioned to. For example, if A transitions to state B, and B immediately returns a sibling transition to state C, B::Update won't get called.
+
+It's also worth noting that unlike State::Update, State::OnEnter and State::OnExit are *always* called on states that are transitioned to, so these are good functions to use if a state must always perform an action, regardless of whether they remain on the state stack at the end of StateMachine::ProcessTransitions.
