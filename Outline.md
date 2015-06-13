@@ -87,7 +87,7 @@
     - implicit: state stack is modified only via transitions
     - the algorithm
 
-- UpdateStates Revisited
+- **(DONE)** UpdateStates Revisited
   - calls Update on states from outermost to innermost
 
 - Summary
@@ -95,9 +95,9 @@
 
 ### Chapter 4 - Advanced Techniques ###
 
-- Introduction
+**(DONE)** - Introduction
 
-- StateValue
+**(DONE)** - StateValue
   
 - StateArgs
 
@@ -137,7 +137,7 @@
 
 - Introduction
 
-- Prefer InnerEntry + Sibling instead of Inner
+- Prefer InnerEntry + Sibling over Inner
   - One way to think about inner entry transitions is to see them as a mechanism to start a new *flat* state machine at the next depth level on the state stack. Each level of the stack can be seen as a flat state machine that siblings between different states; and any state can start a new flat state machine at the next level underneath it.
   OR
   - The key to authoring hierarchical state machines is to think about them as flat state machines (i.e. that only allows for sibling transitions) where any state can itself contain another flat state machine. When you use InnerEntryTransition from a state, you are effectively starting up an inner flat state machine.
@@ -151,5 +151,10 @@
   
 - Do as much as possible within a single ProcessStateTransitions (within a single frame, rather than over multiple frames)
 	- Use transient 'Done' states instead of setting bools
+	
+- Use RAII classes as state data members
+
+- Prefer having states drive actions (via StateValue for e.g.) over using IsInState outside the state machine.
+	- Less coupled, easier to rename states, or add new states that exhibit the same behaviour, etc.
 
 - Summary

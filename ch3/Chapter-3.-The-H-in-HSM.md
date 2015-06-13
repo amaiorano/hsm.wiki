@@ -227,7 +227,7 @@ int main()
 }
 ```
 
-Before we talk about the code, let's take a look at plotHsm output for this state machine:
+Before we talk about the code, let's take a look at the plotHsm output for this state machine:
 
 ![inner_entry_transition](images/ch3/inner_entry_transition.cpp.dot.png)
 

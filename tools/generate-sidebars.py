@@ -16,6 +16,7 @@ SIDEBAR_HEADER = """#### Wiki ####
 - [Chapter 1. Getting Started](Chapter-1.-Getting-Started)
 - [Chapter 2. The Basics](Chapter-2.-The-Basics)
 - [Chapter 3. The H in HSM](Chapter-3.-The-H-in-HSM)
+- [Chapter 4. Advanced Techniques](Chapter-4.-Advanced-Techniques)
 
 #### Table of Contents ####
 """
@@ -34,6 +35,7 @@ def main(argv = None):
 	generate_sidebar("ch1/Chapter-1.-Getting-Started.md", "ch1/_Sidebar.md")
 	generate_sidebar("ch2/Chapter-2.-The-Basics.md", "ch2/_Sidebar.md")
 	generate_sidebar("ch3/Chapter-3.-The-H-in-HSM.md", "ch3/_Sidebar.md")
+	generate_sidebar("ch4/Chapter-4.-Advanced-Techniques.md", "ch4/_Sidebar.md")
 	
 if __name__ == "__main__":
 	sys.exit(main())
