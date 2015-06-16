@@ -17,3 +17,4 @@
   - [Reading StateValues](#reading-statevalues)
   - [Modifying StateValues](#modifying-statevalues)
   - [When to modify StateValues](#when-to-modify-statevalues)
+- [State Arguments](#state-arguments)

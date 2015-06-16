@@ -623,3 +623,292 @@ When the state exits, the fields that were modified on the struct would be resto
 In the example above, we modify the StateValue mSpeedScale in the OnEnter function of our three states; however, nothing stops you from modifying StateValues from other functions in a state. For instance, it can be useful to change a value dynamically in a state's Update function. When a state modifies a StateValue, it will save the original value only *the first time* it modifies it. Subsequent writes to the StateValue will simply modify its value, and when the state exits, it will restore the original value, as expected.
 
 For example, in the Swim state's OnEnter, we set mSpeedScale to 0.3; however, we could instead set mSpeedScale to a range of values from 0 to 0.3 based on how long the user presses movement input in Swim's Update function. When transitioning away from the Swim state, mSpeedScale would return to whatever value it had before Swim was entered.
+
+
+## State Arguments ##
+
+Another useful feature of HSM is the ability to pass arguments to states when transitioning to them. As with functions, the ability to pass arguments to a state goes a long way to making that state *reusable*.
+
+Let's take a look at an example of a character controller that makes use of state arguments:
+
+```cpp
+// state_args.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class AnimComponent
+{
+public:
+	AnimComponent() : mLoop(false) {}
+	void PlayAnim(const char* name, bool loop, float blendTime, float rate)
+	{
+		printf(">>> PlayAnim: %s, looping: %s\n", name, loop ? "true" : "false");
+		mLoop = loop;
+	}
+
+	bool IsFinished() const { return !mLoop; }
+
+private:
+	bool mLoop;
+};
+
+class Character
+{
+public:
+	Character();
+	void Update();
+
+	// Public to simplify sample
+	bool m_move;
+	bool m_jump;
+
+private:
+	friend struct CharacterStates;
+	StateMachine mStateMachine;
+
+	AnimComponent mAnimComponent;
+};
+
+struct CharacterStates
+{
+	struct BaseState : StateWithOwner<Character>
+	{
+	};
+
+	struct PlayAnim : BaseState
+	{
+		struct Args : StateArgs
+		{
+			Args(const char* animName, bool loop = true, float blendTime = 0.2f, float rate = 1.0f)
+				: animName(animName), loop(loop), blendTime(blendTime), rate(rate) {}
+
+			const char* animName;
+			bool loop;
+			float blendTime;
+			float rate;
+		};
+
+		virtual void OnEnter(const Args& args)
+		{
+			Owner().mAnimComponent.PlayAnim(args.animName, args.loop, args.blendTime, args.rate);
+		}
+
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAnimComponent.IsFinished())
+				return SiblingTransition<PlayAnim_Done>();
+			
+			return NoTransition();
+		}
+	};
+
+	struct PlayAnim_Done : BaseState
+	{
+	};
+
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().m_move)
+				return SiblingTransition<Move>();
+
+			return InnerEntryTransition<PlayAnim>(PlayAnim::Args("Anim_Stand"));
+		}
+	};
+
+	struct Move : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (!Owner().m_move)
+				return SiblingTransition<Stand>();
+
+			if (Owner().m_jump)
+			{
+				Owner().m_jump = false; // We've processed jump input, clear to avoid infinite transitions
+				return SiblingTransition<Jump>();
+			}
+
+			return InnerEntryTransition<PlayAnim>(PlayAnim::Args("Anim_Move"));
+		}
+	};
+
+	struct Jump : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<PlayAnim_Done>())
+				return SiblingTransition<Move>();
+
+			return InnerEntryTransition<PlayAnim>(PlayAnim::Args("Anim_Jump", false));
+		}
+	};
+};
+
+Character::Character()
+	: m_move(false)
+	, m_jump(false)
+{
+	mStateMachine.Initialize<CharacterStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void Character::Update()
+{
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+int main()
+{
+	Character character;
+
+	character.Update();
+
+	character.m_move = true;
+	character.Update();
+
+	character.m_jump = true;
+	character.Update();
+}
+```
+
+Before we look at the code, let's take a look at the plotHsm output:
+
+![state_args](images/ch4/state_args.cpp.dot.png)
+
+From the plot, we can infer a few things:
+
+- The character can Stand, Move, or Jump
+- The only way to jump is while moving
+- The three states, Stand, Move, and Jump, all push the state PlayAnim
+
+That last point is of particular interest: PlayAnim is a state that is pushed from multiple states. This is an example of a *reusable state*. Although not required, typically a state is made reusable by being able to pass arguments to it. Let's take a look at PlayAnim and it's sibling PlayAnim_Done:
+
+```cpp
+	struct PlayAnim : BaseState
+	{
+		struct Args : StateArgs
+		{
+			Args(const char* animName, bool loop = true, float blendTime = 0.2f, float rate = 1.0f)
+				: animName(animName), loop(loop), blendTime(blendTime), rate(rate) {}
+
+			const char* animName;
+			bool loop;
+			float blendTime;
+			float rate;
+		};
+
+		virtual void OnEnter(const Args& args)
+		{
+			Owner().mAnimComponent.PlayAnim(args.animName, args.loop, args.blendTime, args.rate);
+		}
+
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAnimComponent.IsFinished())
+				return SiblingTransition<PlayAnim_Done>();
+			
+			return NoTransition();
+		}
+	};
+
+	struct PlayAnim_Done : BaseState
+	{
+	};
+```
+
+The first thing to notice is the nested struct named Args that derives from StateArgs. This is the mechanism by which you add arguments to a state: you must declare a struct named Args, and it must derive from StateArgs (note: StateArgs is a type defined in the hsm namespace). In this struct, we can declare whatever arguments we want as variables. In this case, we add 4 typical animation-related parameters, and make the first one, animName, a required parameter of the constructor.
+
+The next thing to notice is how the OnEnter function now accepts the Args struct as a const reference parameter. When transitioning to state PlayAnim, it is this OnEnter that will be invoked. In this function, the parameter can be read, processed, or even copied into a data member of the state of type Args. In this case, state PlayAnim simply forwards the args, one by one, to Owner().mAnimComponent.PlayAnim.
+
+Before we look at how to pass arguments to states, note that PlayAnim will sibling to the PlayAnim_Done state when the AnimComponent returns that the animation has finished playing. This is part of the PlayAnim state's "API", and we will see how it's used in the state machine below.
+
+Now for how to pass arguments to the PlayAnim state. In the code, PlayAnim is a state that is pushed onto the stack as an InnerEntryTransition from three states: Stand, Move, and Jump. Let's look at how Stand does it:
+
+```cpp
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().m_move)
+				return SiblingTransition<Move>();
+
+			return InnerEntryTransition<PlayAnim>(PlayAnim::Args("Anim_Stand"));
+		}
+	};
+```
+
+As we can see, to pass the expected arguments to the PlayAnim state, you must simply pass an instance of the nested Args struct as a parameter to the transition function. Notice that we make use of the constructor to make it easier to construct a temporary instance inline, so this looks very much like a regular function call.
+
+> NOTE: State arguments can be passed via any of the three transition functions: SiblingTransition, InnerTransition, and InnerEntryTransition. The only requirement is that the Args struct be copy-constructible, as a copy is made and kept until OnEnter is invoked.
+
+The Move state, just like Stand, also pushes PlayAnim to play a looping animation. The Jump state is a little different:
+
+```cpp
+	struct Jump : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<PlayAnim_Done>())
+				return SiblingTransition<Move>();
+
+			return InnerEntryTransition<PlayAnim>(PlayAnim::Args("Anim_Jump", false));
+		}
+	};
+```
+
+In this case, Jump pushes PlayAnim to play the jump anim in a non-looping fashion. The API we've defined for PlayAnim is that it will sibling to PlayAnim_Done when the animation that it plays is finished, which would normally only happen for non-looping animations. As such, the Jump state uses the state stack query function IsInInnerState\<PlayAnim_Done>() to know when the jump animation has finished playing so that it can sibling back to the Move state. This is a common pattern when designing state machines in HSM, and is considered good practice.
+
+Finally, let's look at our main function and the output of our program:
+
+```cpp
+int main()
+{
+	Character character;
+
+	character.Update();
+
+	character.m_move = true;
+	character.Update();
+
+	character.m_jump = true;
+	character.Update();
+}
+```
+
+Output:
+
+```
+HSM_1_TestHsm: Init    : struct CharacterStates::Alive
+HSM_1_TestHsm:  Entry   : struct CharacterStates::Stand
+HSM_1_TestHsm:   Entry   : struct CharacterStates::PlayAnim
+>>> PlayAnim: Anim_Stand, looping: true
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Move
+HSM_1_TestHsm:   Entry   : struct CharacterStates::PlayAnim
+>>> PlayAnim: Anim_Move, looping: true
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Jump
+HSM_1_TestHsm:   Entry   : struct CharacterStates::PlayAnim
+>>> PlayAnim: Anim_Jump, looping: false
+HSM_1_TestHsm:   Sibling : struct CharacterStates::PlayAnim_Done
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Move
+HSM_1_TestHsm:   Entry   : struct CharacterStates::PlayAnim
+>>> PlayAnim: Anim_Move, looping: true
+```
+
+We can see that PlayAnim is pushed from Stand, Move, and Jump; and in Jump's case, we see that PlayAnim siblings to PlayAnim_Done, which results in Jump sibling back to Move.
+
+
