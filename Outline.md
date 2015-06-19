@@ -101,8 +101,7 @@
   
 **(DONE)** - StateArgs
 
-- Storing data for a subset of states (main outer for inners)
-  - Should we use a new term to name this set of states? Like 'cluster'? e.g. the "Fighting cluster". Then we could say "The cluster's name is the name of its outermost state", and "The fighting cluster's outermost state cleans up in its OnExit".
+**(DONE)** - Storing Data on Cluster Root State
 
 - Restarting states
   - sibling transition to self

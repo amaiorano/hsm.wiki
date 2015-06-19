@@ -913,3 +913,323 @@ HSM_1_TestHsm:   Entry   : struct CharacterStates::PlayAnim
 We can see that PlayAnim is pushed from Stand, Move, and Jump; and in Jump's case, we see that PlayAnim siblings to PlayAnim_Done, which results in Jump sibling back to Move.
 
 
+## Storing Data on Cluster Root State ##
+
+We've already seen many examples of a state storing state-specific data as data members of its class. Scoping data as narrowly as possible like this makes sense; but what if you have a group of states that need to access a shared set of data? In this section, we'll take a look at a good technique to do exactly that.
+
+The gist of the technique is simple: given a group - or cluster - of states, store the shared data on the cluster's root state. Then, inner states access the data by retrieving a pointer to the root state, and access the shared data through it. Let's take a look at an example of this technique:
+
+```cpp
+// cluster_root_state_data_1.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class Character
+{
+public:
+	Character();
+	void Update();
+
+	bool mJump;
+
+private:
+	friend struct CharacterStates;
+	StateMachine mStateMachine;
+};
+
+struct CharacterStates
+{
+	struct BaseState : StateWithOwner<Character>
+	{
+	};
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mJump)
+			{
+				Owner().mJump = false;
+				return SiblingTransition<Jump>();
+			}
+			
+			return NoTransition();
+		}
+	};
+
+	struct Jump : BaseState
+	{
+		int mJumpValue1;
+		float mJumpValue2;
+		bool mJumpValue3;
+
+		Jump() : mJumpValue1(0), mJumpValue2(0.0f), mJumpValue3(false) { }
+
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<Jump_Done>())
+				return SiblingTransition<Stand>();
+
+			return InnerEntryTransition<Jump_Up>();
+		}
+	};
+
+	struct Jump_Up : BaseState
+	{
+		virtual void OnEnter()
+		{
+			GetOuterState<Jump>()->mJumpValue1 = 1;
+			GetOuterState<Jump>()->mJumpValue2 = 2.0f;
+			GetOuterState<Jump>()->mJumpValue3 = true;
+		}
+
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Jump_Down>();
+		}
+	};
+
+	struct Jump_Down : BaseState
+	{
+		virtual void OnEnter()
+		{
+			GetOuterState<Jump>()->mJumpValue1 = 2;
+			GetOuterState<Jump>()->mJumpValue2 = 4.0f;
+			GetOuterState<Jump>()->mJumpValue3 = false;
+		}
+
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Jump_Done>();
+		}
+	};
+
+	struct Jump_Done : BaseState
+	{
+	};
+};
+
+Character::Character()
+	: mJump(false)
+{
+	mStateMachine.Initialize<CharacterStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void Character::Update()
+{
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+int main()
+{
+	Character character;
+	character.Update();
+	character.mJump = true;
+	character.Update();
+}
+```
+
+Here's the plotHsm for this example:
+
+![cluster_root_state_data_1](cluster_root_state_data_1.cpp.dot.png)
+
+In this example, the Jump state cluster has some data it wants to share across two of its inner states: Jump_Up and Jump_Down. The shared data is declared simply as data members of the Jump state itself:
+
+```cpp
+	struct Jump : BaseState
+	{
+		int mJumpValue1;
+		float mJumpValue2;
+		bool mJumpValue3;
+
+		Jump() : mJumpValue1(0), mJumpValue2(0.0f), mJumpValue3(false) { }
+
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<Jump_Done>())
+				return SiblingTransition<Stand>();
+
+			return InnerEntryTransition<Jump_Up>();
+		}
+	};
+```
+
+The Jump state is the root state of this cluster, which means that when we want the character to jump, we always transition to the Jump state first. Then inner states are pushed, and transition between each other. Because of this, inner states can always access the outer Jump state using the GetOuterState state stack query function. Both Jump_Up and Jump_Down do exactly that to grab a pointer to Jump and access its members:
+
+```cpp
+	struct Jump_Up : BaseState
+	{
+		virtual void OnEnter()
+		{
+			GetOuterState<Jump>()->mJumpValue1 = 1;
+			GetOuterState<Jump>()->mJumpValue2 = 2.0f;
+			GetOuterState<Jump>()->mJumpValue3 = true;
+		}
+
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Jump_Down>();
+		}
+	};
+
+	struct Jump_Down : BaseState
+	{
+		virtual void OnEnter()
+		{
+			GetOuterState<Jump>()->mJumpValue1 = 2;
+			GetOuterState<Jump>()->mJumpValue2 = 4.0f;
+			GetOuterState<Jump>()->mJumpValue3 = false;
+		}
+
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Jump_Done>();
+		}
+	};
+```
+
+This works as expected; however, invoking GetOuterState to access each member carries some overhead, as it crawls up the state stack to check if the input state is on the stack. To avoid this overhead, we can cache a pointer to the root state, as shown in this next example:
+
+```cpp
+// cluster_root_state_data_2.cpp
+
+<snip>
+
+	struct JumpBaseState : BaseState
+	{
+		JumpBaseState() : mJumpState(NULL) {}
+
+		virtual void OnEnter()
+		{
+			mJumpState = GetOuterState<Jump>();
+			assert(mJumpState);
+		}
+
+		Jump& JumpState()
+		{
+			return *mJumpState;
+		}
+
+	private:
+		Jump* mJumpState;
+	};
+
+	struct Jump_Up : JumpBaseState
+	{
+		virtual void OnEnter()
+		{
+			JumpBaseState::OnEnter();
+			JumpState().mJumpValue1 = 1;
+			JumpState().mJumpValue2 = 2.0f;
+			JumpState().mJumpValue3 = true;
+		}
+
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Jump_Down>();
+		}
+	};
+
+	struct Jump_Down : JumpBaseState
+	{
+		virtual void OnEnter()
+		{
+			JumpBaseState::OnEnter();
+			JumpState().mJumpValue1 = 2;
+			JumpState().mJumpValue2 = 4.0f;
+			JumpState().mJumpValue3 = false;
+		}
+
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Jump_Done>();
+		}
+	};
+```
+
+In this second version, we introduced a new base class named JumpBaseState, that derives from the usual BaseState. In its OnEnter function, it caches the result of GetOuterState\<Jump> in a data member, and provides a getter named JumpState that returns it. The inner states Jump_Up and Jump_Down now derive from JumpBaseState, making sure to first invoke JumpBaseState::OnEnter in their own OnEnter functions before invoking JumpState to access the cluster root state.
+
+We can generalize this technique of accessing the cluster root state from inner states by transforming JumpBaseState into a template class, as show in this this third version of our example:
+
+```cpp
+// cluster_root_state_data_3.cpp
+
+<snip>
+
+	template <typename RootStateType, typename BaseStateType>
+	struct ClusterBaseState : BaseStateType
+	{
+		ClusterBaseState() : mRootState(NULL) {}
+
+		virtual void OnEnter()
+		{
+			mRootState = GetOuterState<RootStateType>();
+			assert(mRootState);
+		}
+
+		RootStateType& ClusterRootState()
+		{
+			return *mRootState;
+		}
+
+	private:
+		RootStateType* mRootState;
+	};
+
+<snip>
+
+	typedef ClusterBaseState<Jump, BaseState> JumpBaseState;
+
+	struct Jump_Up : JumpBaseState
+	{
+		virtual void OnEnter()
+		{
+			JumpBaseState::OnEnter();
+			ClusterRootState().mJumpValue1 = 1;
+			ClusterRootState().mJumpValue2 = 2.0f;
+			ClusterRootState().mJumpValue3 = true;
+		}
+
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Jump_Down>();
+		}
+	};
+
+	struct Jump_Down : JumpBaseState
+	{
+		virtual void OnEnter()
+		{
+			JumpBaseState::OnEnter();
+			ClusterRootState().mJumpValue1 = 2;
+			ClusterRootState().mJumpValue2 = 4.0f;
+			ClusterRootState().mJumpValue3 = false;
+		}
+
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Jump_Done>();
+		}
+	};
+```
+
+JumpBaseState is now replaced by template class ClusterBaseState that can be used to declare a base type for any cluster in your state machine. In this case, we use a typedef to declare JumpBaseState:
+
+```cpp
+typedef ClusterBaseState<Jump, BaseState> JumpBaseState;
+```
+
+The Jump_Up and Jump_Down states now invoke ClusterRootState() to access the Jump the state on the stack.
