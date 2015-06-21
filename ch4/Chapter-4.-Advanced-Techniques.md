@@ -293,9 +293,10 @@ The idea is that the character can move at a max speed of 100 units per second, 
 ```
 
 In all three states, Move_Walk, Move_Crawl, and Swim, the following steps occur:
-1) In OnEnter: save value of Owner().mSpeedScale into state data member mLastSpeedScale.
-2) In OnEnter: set the value of Owner().mSpeedScale to a value that makes sense for that specific state.
-3) In OnExit: as we exit the state, restore the value of Owner().mSpeedScale to what it was before the state was entered.
+
+1. In OnEnter: save value of Owner().mSpeedScale into state data member mLastSpeedScale.
+2. In OnEnter: set the value of Owner().mSpeedScale to a value that makes sense for that specific state.
+3. In OnExit: as we exit the state, restore the value of Owner().mSpeedScale to what it was before the state was entered.
 
 Now let's look at the output from this program:
 
