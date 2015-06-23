@@ -1044,7 +1044,7 @@ int main()
 
 Here's the plotHsm for this example:
 
-![cluster_root_state_data_1](cluster_root_state_data_1.cpp.dot.png)
+![cluster_root_state_data_1](images/ch4/cluster_root_state_data_1.cpp.dot.png)
 
 In this example, the Jump state cluster has some data it wants to share across two of its inner states: Jump_Up and Jump_Down. The shared data is declared simply as data members of the Jump state itself:
 
