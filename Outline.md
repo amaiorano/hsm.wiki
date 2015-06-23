@@ -103,7 +103,7 @@
 
 **(DONE)** - Storing Data on Cluster Root State
 
-- Restarting states
+**(DONE)** - Restarting states
   - sibling transition to self
   
 - Selector states

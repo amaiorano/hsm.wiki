@@ -18,3 +18,5 @@
   - [Modifying StateValues](#modifying-statevalues)
   - [When to modify StateValues](#when-to-modify-statevalues)
 - [State Arguments](#state-arguments)
+- [Storing Data on Cluster Root State](#storing-data-on-cluster-root-state)
+- [Restarting States](#restarting-states)

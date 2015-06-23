@@ -1233,3 +1233,320 @@ typedef ClusterBaseState<Jump, BaseState> JumpBaseState;
 ```
 
 The Jump_Up and Jump_Down states now invoke ClusterRootState() to access the Jump the state on the stack.
+
+
+## Restarting States ##
+
+One useful feature of HSM is the ability to restart a state. This is accomplished by having a state return a sibling transition to itself. When this happens, the state class is exited, destroyed, and the same state is then created and entered.
+
+Let's take a look at an example of how restarting states can be used to implement attack combos in a character controller:
+
+```cpp
+// restarting_states.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class AnimComponent
+{
+public:
+	AnimComponent() {}
+	void PlayAnim(const char* name)
+	{
+		printf(">>> PlayAnim: %s\n", name);
+	}
+
+	bool IsFinished() const { return false; } // Stub
+
+	// Return true if input event was processed in animation
+	bool PollEvent(const char*) { return true; } // Stub
+};
+
+class Character
+{
+public:
+	Character();
+	void Update();
+
+	// Public to simplify sample
+	bool mMove;
+	bool mAttack;
+
+private:
+	friend struct CharacterStates;
+	StateMachine mStateMachine;
+
+	AnimComponent mAnimComponent;
+};
+
+struct CharacterStates
+{
+	struct BaseState : StateWithOwner<Character>
+	{
+	};
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Locomotion>();
+		}
+	};
+
+	struct Locomotion : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAttack)
+			{
+				// Start attack sequence with combo index 0
+				return SiblingTransition<Attack>( Attack::Args(0) );
+			}
+
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mMove)
+				return SiblingTransition<Move>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Move : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (!Owner().mMove)
+				return SiblingTransition<Stand>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Attack : BaseState
+	{
+		struct Args : StateArgs
+		{
+			Args(int comboIndex) : mComboIndex(comboIndex) {}
+			int mComboIndex;
+		};
+
+		virtual void OnEnter(const Args& args)
+		{
+			Owner().mAttack = false;
+
+			mComboIndex = args.mComboIndex;
+
+			static const char* AttackAnim[] =
+			{
+				"Attack_1",
+				"Attack_2",
+				"Attack_3"
+			};
+			assert(mComboIndex < sizeof(AttackAnim) / sizeof(AttackAnim[0]));
+
+			Owner().mAnimComponent.PlayAnim(AttackAnim[mComboIndex]);
+		}
+
+		virtual Transition GetTransition()
+		{
+			// Check if player can chain next attack
+			if (Owner().mAttack
+				&& mComboIndex < 2
+				&& Owner().mAnimComponent.PollEvent("CanChainCombo"))
+			{
+				// Restart state with next combo index
+				return SiblingTransition<Attack>( Attack::Args(mComboIndex + 1) );
+			}
+
+			if (Owner().mAnimComponent.IsFinished())
+				return SiblingTransition<Locomotion>();
+
+			return NoTransition();
+		}
+
+		virtual void Update()
+		{
+			printf(">>> Attacking: %d\n", mComboIndex);
+		}
+
+		int mComboIndex;
+	};
+};
+
+Character::Character()
+	: mMove(false)
+	, mAttack(false)
+{
+	mStateMachine.Initialize<CharacterStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void Character::Update()
+{
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+int main()
+{
+	Character character;
+
+	character.Update();
+
+	character.mMove = true;
+	character.Update();
+
+	// First attack
+	character.mAttack = true;
+	character.Update();
+	character.Update();
+	character.Update();
+
+	// Second attack combo
+	character.mAttack = true;
+	character.Update();
+	character.Update();
+	character.Update();
+
+	// Third attack combo
+	character.mAttack = true;
+	character.Update();
+	character.Update();
+	character.Update();
+
+	// Another attack has no effect (reached our max combo of 3)
+	character.mAttack = true;
+	character.Update();
+}
+```
+
+Here's the plotHsm for this code:
+
+![restarting_states](images/ch4/restarting_states.cpp.dot.png)
+
+From the plot, we can see that our character toggles between Locomotion and Attack states. While in Locomotion, our character can Stand or Move. The state that interests us is the Attack state: although it may not be perfectly clear in the image, along with the sibling transition arrows between Attack and Locomotion, there is an arrow that loops from Attack back to itself. This last arrow signifies a sibling transition to itself.
+
+Let's focus on the Attack state:
+
+```cpp
+	struct Attack : BaseState
+	{
+		struct Args : StateArgs
+		{
+			Args(int comboIndex) : mComboIndex(comboIndex) {}
+			int mComboIndex;
+		};
+
+		virtual void OnEnter(const Args& args)
+		{
+			Owner().mAttack = false;
+
+			mComboIndex = args.mComboIndex;
+
+			static const char* AttackAnim[] =
+			{
+				"Attack_1",
+				"Attack_2",
+				"Attack_3"
+			};
+			assert(mComboIndex < sizeof(AttackAnim) / sizeof(AttackAnim[0]));
+
+			Owner().mAnimComponent.PlayAnim(AttackAnim[mComboIndex]);
+		}
+
+		virtual Transition GetTransition()
+		{
+			// Check if player can chain next attack
+			if (Owner().mAttack
+				&& mComboIndex < 2
+				&& Owner().mAnimComponent.PollEvent("CanChainCombo"))
+			{
+				// Restart state with next combo index
+				return SiblingTransition<Attack>( Attack::Args(mComboIndex + 1) );
+			}
+
+			if (Owner().mAnimComponent.IsFinished())
+				return SiblingTransition<Locomotion>();
+
+			return NoTransition();
+		}
+
+		int mComboIndex;
+	};
+```
+
+The idea behind this code is that we want to be able to chain up to three attacks. If the player presses the attack input, the character plays a first attack animation. The attack animations contain an event "CanChainCombo" at a specific time that signify that after this event, another attack can be chained. Thus, during the first attack, after the "CanChainCombo" event, and before the animation ends, if the player presses the attack input again, a second attack will be chained. The same logic is repeated for chaining a third attack.
+
+To achieve the chaining of attacks, the Attack state accepts the "combo index" as an argument. When we enter Attack the first time, from the Locomotion state, index 0 is passed in. Once in the Attack state, if another attack is to be chained, GetTransition returns a sibling transition to itself, but this time passing in the current combo index + 1.
+
+In the main function, we simulate the three attacks:
+
+```cpp
+int main()
+{
+	Character character;
+
+	character.Update();
+
+	character.mMove = true;
+	character.Update();
+
+	// First attack
+	character.mAttack = true;
+	character.Update();
+	character.Update();
+	character.Update();
+
+	// Second attack combo
+	character.mAttack = true;
+	character.Update();
+	character.Update();
+	character.Update();
+
+	// Third attack combo
+	character.mAttack = true;
+	character.Update();
+	character.Update();
+	character.Update();
+
+	// Another attack has no effect (reached our max combo of 3)
+	character.mAttack = true;
+	character.Update();
+}
+```
+
+The output from the program clearly shows how the Attack state siblings to itself for the second and third attack:
+
+```
+HSM_1_TestHsm: Init    : struct CharacterStates::Alive
+HSM_1_TestHsm:  Entry   : struct CharacterStates::Locomotion
+HSM_1_TestHsm:   Entry   : struct CharacterStates::Stand
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Move
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Attack
+>>> PlayAnim: Attack_1
+>>> Attacking: 0
+>>> Attacking: 0
+>>> Attacking: 0
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Attack
+>>> PlayAnim: Attack_2
+>>> Attacking: 1
+>>> Attacking: 1
+>>> Attacking: 1
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Attack
+>>> PlayAnim: Attack_3
+>>> Attacking: 2
+>>> Attacking: 2
+>>> Attacking: 2
+>>> Attacking: 2
+```
+
+In general, restarting states is a useful paradigm when you find yourself writing a sequence of very similar states that all do the same thing, but with slightly different parameters, as in the above example.
