@@ -20,3 +20,4 @@
 - [State Arguments](#state-arguments)
 - [Storing Data on Cluster Root State](#storing-data-on-cluster-root-state)
 - [Restarting States](#restarting-states)
+- [Selector States](#selector-states)

@@ -1550,3 +1550,499 @@ HSM_1_TestHsm:  Sibling : struct CharacterStates::Attack
 ```
 
 In general, restarting states is a useful paradigm when you find yourself writing a sequence of very similar states that all do the same thing, but with slightly different parameters, as in the above example.
+
+
+## Selector States ##
+
+In this section, we will learn a useful technique that can be used to reduce the number of explicit transitions in a set of sibling states by centralizing them into a *selector state*.
+
+First let's take a look at an example that does not use selector states:
+
+```cpp
+// selector_states_without.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class Character
+{
+public:
+	Character();
+	void Update();
+
+	// Public to simplify sample
+	bool mMove;
+	bool mJump;
+
+private:
+	friend struct CharacterStates;
+	StateMachine mStateMachine;
+};
+
+struct CharacterStates
+{
+	struct BaseState : StateWithOwner<Character>
+	{
+	};
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Locomotion>();
+		}
+	};
+
+	struct LocomotionBaseState : BaseState
+	{
+		bool ShouldJump() const
+		{
+			return Owner().mJump;
+		}
+
+		bool ShouldMove() const
+		{
+			// Jumping has priority over moving
+			return !ShouldJump() && Owner().mMove;
+		}
+
+		bool ShouldStand() const
+		{
+			return !ShouldJump() && !ShouldMove();
+		}
+	};
+
+	struct Locomotion : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (ShouldJump())
+				return InnerEntryTransition<Jump>();
+
+			if (ShouldMove())
+				return InnerEntryTransition<Move>();
+
+			assert(ShouldStand());
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (ShouldJump())
+				return SiblingTransition<Jump>();
+
+			if (ShouldMove())
+				return SiblingTransition<Move>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Move : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (ShouldJump())
+				return SiblingTransition<Jump>();
+
+			if (ShouldStand())
+				return SiblingTransition<Stand>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Jump : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (ShouldMove())
+				return SiblingTransition<Move>();
+
+			if (ShouldStand())
+				return SiblingTransition<Stand>();
+
+			return NoTransition();
+		}
+	};
+};
+
+Character::Character()
+	: mMove(false)
+	, mJump(false)
+{
+	mStateMachine.Initialize<CharacterStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void Character::Update()
+{
+	printf(">>> Character::Update\n");
+
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+int main()
+{
+	Character character;
+
+	character.Update();
+
+	character.mMove = true;
+	character.Update();
+
+	character.mJump = true;
+	character.Update();
+
+	character.mJump = false;
+	character.Update();
+
+	character.mMove = false;
+	character.Update();
+}
+```
+
+This code is yet another example of a typical character controller for a character that can stand, move, and jump. Here's the output of the program:
+
+```
+>>> Character::Update
+HSM_1_TestHsm: Init    : struct CharacterStates::Alive
+HSM_1_TestHsm:  Entry   : struct CharacterStates::Locomotion
+HSM_1_TestHsm:   Entry   : struct CharacterStates::Stand
+>>> Character::Update
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Move
+>>> Character::Update
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Jump
+>>> Character::Update
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Move
+>>> Character::Update
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Stand
+```
+
+And the plotHsm for this state machine:
+
+![selector_states_without](images/ch4/selector_states_without.cpp.dot.png)
+
+The plot of this state machine shows quite a mess of transition arrows between the Locomotion, Jump, Move, and Stand states. First let's take a look at the Locomotion state code:
+
+```cpp
+	struct Locomotion : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (ShouldJump())
+				return InnerEntryTransition<Jump>();
+
+			if (ShouldMove())
+				return InnerEntryTransition<Move>();
+
+			assert(ShouldStand());
+			return InnerEntryTransition<Stand>();
+		}
+	};
+```
+
+So far in most of our examples, a state like Locomotion would usually select a single inner entry state, such as Stand. Why would we make it choose among Jump, Move, or Stand as its initial state like this? Well, in this case, let's assume it's possible for the player to activate the jump or move inputs before we enter this state. Always going through Stand first may not be desirable, especially if Stand's OnEnter has a side-effect that may affect the behaviour of the character when it finally ends up in Move or Jump. For instance, perhaps Stand::OnEnter resets some physics momentum variables, which is not what we want if we actually intend to transition to Move. In such cases, it makes sense to select the correct entry state right away.
+
+Ok, so that explains the three arrows from Locomotion to Stand, Move, and Jump. Between these three sibling states, each state may transition to any other two:
+
+```cpp
+	struct Stand : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (ShouldJump())
+				return SiblingTransition<Jump>();
+
+			if (ShouldMove())
+				return SiblingTransition<Move>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Move : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (ShouldJump())
+				return SiblingTransition<Jump>();
+
+			if (ShouldStand())
+				return SiblingTransition<Stand>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Jump : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (ShouldMove())
+				return SiblingTransition<Move>();
+
+			if (ShouldStand())
+				return SiblingTransition<Stand>();
+
+			return NoTransition();
+		}
+	};
+```
+
+With three states, the transition code is not that hard to understand; however, as you add more sibling states, this can become more cumbersome to manage. It's easy to forget a transition, and the transition code itself becomes more noise than signal. To solve this problem, you can make use of a *selector state*. Let's take a look at the same example, but this time modified to make use of a selector state:
+
+```cpp
+// selector_states_with.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class Character
+{
+public:
+	Character();
+	void Update();
+
+	// Public to simplify sample
+	bool mMove;
+	bool mJump;
+
+private:
+	friend struct CharacterStates;
+	StateMachine mStateMachine;
+};
+
+struct CharacterStates
+{
+	struct BaseState : StateWithOwner<Character>
+	{
+	};
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Locomotion>();
+		}
+	};
+
+	struct LocomotionBaseState : BaseState
+	{
+		bool ShouldJump() const
+		{
+			return Owner().mJump;
+		}
+
+		bool ShouldMove() const
+		{
+			// Jumping has priority over moving
+			return !ShouldJump() && Owner().mMove;
+		}
+
+		bool ShouldStand() const
+		{
+			return !ShouldJump() && !ShouldMove();
+		}
+	};
+
+	struct Locomotion : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Selector>();
+		}
+	};
+
+	struct Selector : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (ShouldJump())
+				return SiblingTransition<Jump>();
+
+			if (ShouldMove())
+				return SiblingTransition<Move>();
+
+			assert(ShouldStand());
+			return SiblingTransition<Stand>();
+		}
+	};
+
+	struct Stand : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (!ShouldStand())
+				return SiblingTransition<Selector>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Move : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (!ShouldMove())
+				return SiblingTransition<Selector>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Jump : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (!ShouldJump())
+				return SiblingTransition<Selector>();
+
+			return NoTransition();
+		}
+	};
+};
+
+Character::Character()
+	: mMove(false)
+	, mJump(false)
+{
+	mStateMachine.Initialize<CharacterStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void Character::Update()
+{
+	printf(">>> Character::Update\n");
+
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+int main()
+{
+	Character character;
+
+	character.Update();
+
+	character.mMove = true;
+	character.Update();
+
+	character.mJump = true;
+	character.Update();
+
+	character.mJump = false;
+	character.Update();
+
+	character.mMove = false;
+	character.Update();
+}
+```
+
+The main difference in this code is the addition of a new state named Selector that simply returns transitions to Stand, Move, or Jump based on the current inputs:
+
+```cpp
+	struct Selector : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (ShouldJump())
+				return SiblingTransition<Jump>();
+
+			if (ShouldMove())
+				return SiblingTransition<Move>();
+
+			assert(ShouldStand());
+			return SiblingTransition<Stand>();
+		}
+	};
+```
+
+First, this selector state is used by Locomotion, simplifying its GetTransition:
+
+```cpp
+	struct Locomotion : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Selector>();
+		}
+	};
+```
+
+The three sibling states, Stand, Move, and Jump also transition to Selector as soon as they know they should no longer be in their state:
+
+```cpp
+	struct Stand : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (!ShouldStand())
+				return SiblingTransition<Selector>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Move : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (!ShouldMove())
+				return SiblingTransition<Selector>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Jump : LocomotionBaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (!ShouldJump())
+				return SiblingTransition<Selector>();
+
+			return NoTransition();
+		}
+	};
+```
+
+As you can see, the states are simpler to understand. More importantly, using a selector state like this makes it significantly easier to scale up the state machine: adding a new sibling state involves simply adding a transition in Selector, and modifying the Should* input query functions to manage the priority of the input values.
+
+Now let's take a look at the plotHsm for this code:
+
+![selector_states_with](images/ch4/selector_states_with.cpp.dot.png)
+
+Compared to the plot from the example without a selector state, it should be easier to understand the transitions between the states.
+
+And finally, let's look at the output for this example using selector states:
+
+```
+>>> Character::Update
+HSM_1_TestHsm: Init    : struct CharacterStates::Alive
+HSM_1_TestHsm:  Entry   : struct CharacterStates::Locomotion
+HSM_1_TestHsm:   Entry   : struct CharacterStates::Selector
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Stand
+>>> Character::Update
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Selector
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Move
+>>> Character::Update
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Selector
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Jump
+>>> Character::Update
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Selector
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Move
+>>> Character::Update
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Selector
+HSM_1_TestHsm:   Sibling : struct CharacterStates::Stand
+```
+
+As expected, we can see how the Selector state is used to move between the states. It's interesting to note that selector states like this never remain on the state stack once it has settled (i.e. once StateMachine::UpdateStateTransitions has completed). It's sole purpose is to route transitions between states that *do* remain on a settled state stack.

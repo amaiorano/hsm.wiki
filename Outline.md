@@ -106,7 +106,7 @@
 **(DONE)** - Restarting states
   - sibling transition to self
   
-- Selector states
+**(DONE)** - Selector states
   - good for choosing first state (stand vs falling)
   - good for when sibling states can make sibling transitions to every other state with the same conditions - you "ping-pong" to the selector state
 
