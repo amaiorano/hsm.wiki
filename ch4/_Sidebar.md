@@ -21,3 +21,4 @@
 - [Storing Data on Cluster Root State](#storing-data-on-cluster-root-state)
 - [Restarting States](#restarting-states)
 - [Selector States](#selector-states)
+- [Sharing Functions Across States](#sharing-functions-across-states)

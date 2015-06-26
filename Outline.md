@@ -110,7 +110,7 @@
   - good for choosing first state (stand vs falling)
   - good for when sibling states can make sibling transitions to every other state with the same conditions - you "ping-pong" to the selector state
 
-- Share functions via base states
+**(DONE)** - Share functions via base states
   - Starting with StateWithOwner<T>, but also for any set of states
   
 - Deferred transitions

@@ -2046,3 +2046,100 @@ HSM_1_TestHsm:   Sibling : struct CharacterStates::Stand
 ```
 
 As expected, we can see how the Selector state is used to move between the states. It's interesting to note that selector states like this never remain on the state stack once it has settled (i.e. once StateMachine::UpdateStateTransitions has completed). It's sole purpose is to route transitions between states that *do* remain on a settled state stack.
+
+
+## Sharing Functions Across States ##
+
+While authoring states in HSM, you will likely find yourself repeating bits of code. Naturally, you will want to factor these out into functions. In this section, we'll take a look at some techniques for doing that.
+
+The trick to sharing functions across states is to define the function in a base class that the states derive from. So far in most of our examples, we have defined a base class for our states that derives from hsm::StateWithOwner\<OwnerType>. For example:
+
+```cpp
+// sharing_functions_across_states.cpp
+<snip>
+
+	struct BaseState : StateWithOwner<Character>
+	{
+	};
+```
+
+Note that this empty class, BaseState, could just have easily been declared using a typedef:
+
+```cpp
+	typedef StateWithOwner<Character> BaseState;
+```
+
+However, we opted to define an empty base class because it's a good place to add shared functions that can be used across states. For example:
+
+```cpp
+	struct BaseState : StateWithOwner<Character>
+	{
+		void ClearJump() { Owner().mJump = false; }
+	};
+```
+
+Here we've added a shared function ClearJump that any state can use to clear a flag in the owner class. Note that because BaseState derives from StateWithOwner, it can access the owner instance via the Owner function, as in any other state.
+
+If you only need to share some functions across a group of states, rather than all states, create a new BaseState-derived class from which your set of states will derive, and implement your shared functions in this new class. For example:
+
+```cpp
+	struct LocomotionBaseState : BaseState
+	{
+		bool ShouldJump() const
+		{
+			return Owner().mJump;
+		}
+
+		bool ShouldMove() const
+		{
+			// Jumping has priority over moving
+			return !ShouldJump() && Owner().mMove;
+		}
+
+		bool ShouldStand() const
+		{
+			return !ShouldJump() && !ShouldMove();
+		}
+	};
+```
+
+We've defined a base class LocomotionBaseState that derives from BaseState, and that exposes some utility functions for our locomotion-related states.
+
+Finally, what if you've created a few different utility base states, and you want a state to have access to more than one of them? Your first thought might have the state class multiply inherit from each of the utility base state classes. Unfortunately, inheriting from multiple states that eventually derive from hsm::State is not supported by HSM for various reasons.
+
+> NOTE: The main reason for which state classes can not multiply inherit from classes that implement hsm::State is that a state must be convertible to hsm::State*, and multiple inheritance leads to ambiguity. Furthermore, even if state classes were to use virtual inheritance to guarantee a single hsm::State base, a dynamic_cast would be required to perform the cast; however, C++ RTTI is explicitly not required by HSM.
+
+The solution is to *chain* base states using a template parameter to specify the base state:
+
+```cpp
+	template <typename BaseType = BaseState>
+	struct JumpBaseState : BaseType
+	{
+		using BaseType::Owner;
+
+		void ClearJump() { Owner().mJump = false; }
+	};
+
+	template <typename BaseType = BaseState>
+	struct MoveBaseState : BaseType
+	{
+		using BaseType::Owner;
+
+		void ClearMove() { Owner().mMove = false; }
+	};
+
+	struct JumpAndMove : JumpBaseState< MoveBaseState<> >
+	{
+		virtual void OnEnter()
+		{
+			ClearJump();
+			ClearMove();
+		}
+	};
+```
+
+As you can see, JumpAndMove is able to bring in the utility functions from both JumpBaseState and MoveBaseState by chaining them together. Effectively, in this case, the inheritance order is: JumpAndMove : JumpBaseState : MoveBaseState : BaseState : hsm::State.
+
+This technique of making a template state is useful in many cases; for instance, it can also be used to share states across different state machines that each have a different OwnerType. In these cases, the BaseType template parameter would not specify a default, as in our example above; it would be explicitly passed in when used.
+
+A final note on this technique: you may have noticed the ```using BaseType::Owner;``` declaration in the template base states. This is needed by certain compilers that cannot determine the scope of the name 'Owner'.
