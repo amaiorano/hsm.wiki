@@ -2143,3 +2143,412 @@ As you can see, JumpAndMove is able to bring in the utility functions from both 
 This technique of making a template state is useful in many cases; for instance, it can also be used to share states across different state machines that each have a different OwnerType. In these cases, the BaseType template parameter would not specify a default, as in our example above; it would be explicitly passed in when used.
 
 A final note on this technique: you may have noticed the ```using BaseType::Owner;``` declaration in the template base states. This is needed by certain compilers that cannot determine the scope of the name 'Owner'.
+
+
+## Deferred Transitions ##
+
+So far, we've seen how a state returns what transition to make via its GetState function. You may have noticed that the GetState function is expected to return a Transition object, and we use functions like SiblingTransition\<TargetState>, InnerTransition\<TargetState>, and InnerEntryTransition\<TargetState> to create these Transition objects.
+
+There is nothing special about the Transition class itself; it's a simple class that stores the type of transition it represents (sibling, inner, inner entry, or no transition), the target state of the transition, and optionally state arguments. As such, you can store a Transition instance as a state data member, and return its value via a state's GetTransition function. Doing so allows you to separate the point at which you decide what transition to make from the point at which it's returned. We call this technique *deferring a transition*, and we'll take a look at some examples of it in this section.
+
+
+### Avoiding infinite transition loops ###
+
+One reason to use deferred transitions is to avoid (or fix) infinite transition loops. Let's take a look at an example:
+
+```cpp
+// deferred_transitions_1.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class Character
+{
+public:
+	Character();
+	void Update();
+
+	// Public to simplify sample
+	bool mCrouchInputPressed;
+
+private:
+	friend struct CharacterStates;
+	StateMachine mStateMachine;
+};
+
+struct CharacterStates
+{
+	struct BaseState : StateWithOwner<Character>
+	{
+	};
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mCrouchInputPressed)
+			{
+				return SiblingTransition<Crouch>();
+			}
+
+			return NoTransition();
+		}
+	};
+
+	struct Crouch : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mCrouchInputPressed)
+				return SiblingTransition<Stand>();
+
+			return NoTransition();
+		}
+	};
+};
+
+Character::Character()
+	: mCrouchInputPressed(false)
+{
+	mStateMachine.Initialize<CharacterStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void Character::Update()
+{
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+int main()
+{
+	Character character;
+
+	character.Update();
+
+	printf(">>> Crouch!\n");
+	character.mCrouchInputPressed = true;
+	character.Update();
+	character.mCrouchInputPressed = false;
+	character.Update();
+
+	printf(">>> Stand!\n");
+	character.mCrouchInputPressed = true;
+	character.Update();
+	character.mCrouchInputPressed = false;
+	character.Update();
+
+	printf(">>> Crouch!\n");
+	character.mCrouchInputPressed = true;
+	character.Update();
+	character.mCrouchInputPressed = false;
+	character.Update();
+}
+```
+
+In this simple character controller, we want to be able to toggle between the Stand and Crouch states by pressing the same input button, the state of which is represented by the Character::mCrouchInputPressed bool. The above example presents a typical first attempt, except it doesn't work and produces the following output:
+
+```
+HSM_1_TestHsm: Init    : struct CharacterStates::Alive
+HSM_1_TestHsm:  Entry   : struct CharacterStates::Stand
+>>> Crouch!
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+<snip>
+Assertion failed: (false) && "ProcessStateTransitions: detected infinite transition loop", file C:\hsm\src\statemachine.cpp, line 125
+```
+
+From the output we see that we have introduced an infinite transition loop between the Stand and Crouch states (HSM issues an assertion when it detects this condition in debug builds). The reason this happens is that, as you may recall, whenever a transition is made, ProcessStateTransitions will call GetTransition on the entire state stack from outermost to innermost state all over again, until no more transitions are made (until the stack has settled). In this case, both states use the same condition to transition between each other, causing a transition from one to the other infinitely.
+
+There are a few different ways to solve this problem. As we've done in previous examples, one way is to simply make sure to reset the bool, Character::mCrouchInputPressed in this case, just before we transition. Although this works in our examples, in production code, it's not always feasible. For instance, in a game engine, we'd normally query the input state of a controller or keyboard, and this state is usually read only, except when it gets updated once per frame. A potential solution is to mirror the input state into variables for use by the state machine, which would then be allowed to write to them; but this is cumbersome.
+
+A better solution is to defer the transition by a frame by moving the decision making logic to the Update function:
+
+```cpp
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return mTransition;
+		}
+
+		virtual void Update()
+		{
+			if (Owner().mCrouchInputPressed)
+				mTransition = SiblingTransition<Crouch>();
+		}
+
+		Transition mTransition;
+	};
+
+	struct Crouch : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return mTransition;
+		}
+
+		virtual void Update()
+		{
+			if (Owner().mCrouchInputPressed)
+				mTransition = SiblingTransition<Stand>();
+		}
+
+		Transition mTransition;
+	};
+```
+
+As you can see, we now store a Transition data member named mTransition on each state, which has type "no transition" by default, so returning it in GetTransition as we do will have no effect until we set it. Now in Update, we perform the same check as we did previously, but this time we store the sibling transition into mTransition. By doing this, we delay the transition by "one frame" - or rather, by one call to StateMachine::ProcessStateTransitions. In between, the input state can be updated. An *input pressed* event would be true for only one frame until the player releases and re-presses the same button/key, so we'd only sibling from one state to the other for a single *input pressed* event. Now the program behaves as expected, as we can see from the output:
+
+```
+HSM_1_TestHsm: Init    : struct CharacterStates::Alive
+HSM_1_TestHsm:  Entry   : struct CharacterStates::Stand
+>>> Crouch!
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+>>> Stand!
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+>>> Crouch!
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
+```
+
+One important thing to note is that deferring transitions this way should not be a general solution. In other words, except when needed, do not opt to compute transitions in Update and return the cached value in GetTransition by default. It is always better to compute and return transitions in GetTransition as much as possible. The rule of thumb should be: after calling StateMachine::ProcessStateTransitions, calling the same function a second time immediately should have no effect on the state stack. This is the best way to avoid being in an unexpected or "in between" state. In our example, calling StateMachine::ProcessStateTransitions a second time *would* result in a different state stack, but we've made an exception in this case because we know we have ended in a valid state, and purposely deferred the transition to avoid an infinite transition loop.
+
+
+### Queueing transitions ###
+
+Let's take a look at another example of deferred transitions. This time, we will use this technique to queue transitions to be made by the state machine in the future:
+
+```cpp
+// deferred_transitions_2.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class AnimComponent
+{
+public:
+	AnimComponent() : mLoop(false) {}
+	void PlayAnim(const char* name, bool loop)
+	{
+		printf(">>> PlayAnim: %s, looping: %s\n", name, loop ? "true" : "false");
+		mLoop = loop;
+	}
+
+	bool IsFinished() const { return !mLoop; }
+
+private:
+	bool mLoop;
+};
+
+class Character
+{
+public:
+	Character();
+	void Update();
+
+	// Public to simplify sample
+	bool mAttack;
+
+private:
+	friend struct CharacterStates;
+	StateMachine mStateMachine;
+
+	AnimComponent mAnimComponent;
+};
+
+struct CharacterStates
+{
+	struct BaseState : StateWithOwner<Character>
+	{
+	};
+
+	struct PlayAnim_Done : BaseState
+	{
+	};
+
+	struct PlayAnim : BaseState
+	{
+		struct Args : StateArgs
+		{
+			Args(const char* animName
+				, bool loop = true
+				, const Transition& doneTransition = SiblingTransition<PlayAnim_Done>()
+				)
+				: animName(animName)
+				, loop(loop)
+				, doneTransition(doneTransition)
+			{}
+
+			const char* animName;
+			bool loop;
+			Transition doneTransition;
+		};
+
+		virtual void OnEnter(const Args& args)
+		{
+			Owner().mAnimComponent.PlayAnim(args.animName, args.loop);
+			mDoneTransition = args.doneTransition;
+		}
+
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAnimComponent.IsFinished())
+				return mDoneTransition;
+			
+			return NoTransition();
+		}
+
+		Transition mDoneTransition;
+	};
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAttack)
+			{
+				Owner().mAttack = false;
+				return SiblingTransition<Attack>();
+			}
+
+			return NoTransition();
+		}
+	};
+
+	struct Attack : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<PlayAnim_Done>())
+				return SiblingTransition<Stand>();
+
+			return InnerEntryTransition<PlayAnim>(PlayAnim::Args("Attack_1", false,
+				SiblingTransition<PlayAnim>(PlayAnim::Args("Attack_2", false,
+				SiblingTransition<PlayAnim>(PlayAnim::Args("Attack_3", false))))));
+		}
+	};
+};
+
+Character::Character()
+	: mAttack(false)
+{
+	mStateMachine.Initialize<CharacterStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void Character::Update()
+{
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+int main()
+{
+	Character character;
+
+	character.Update();
+
+	character.mAttack = true;
+	character.Update();
+}
+```
+
+This example is similar to the one from the State Arguments section [TODO: link to section], where a reusable state named PlayAnim can be used to play an animation from any other state. In this version, we've removed a few state arguments to PlayAnim, but have added one new one named doneTransition:
+
+```cpp
+	struct PlayAnim : BaseState
+	{
+		struct Args : StateArgs
+		{
+			Args(const char* animName
+				, bool loop = true
+				, const Transition& doneTransition = SiblingTransition<PlayAnim_Done>()
+				)
+				: animName(animName)
+				, loop(loop)
+				, doneTransition(doneTransition)
+			{}
+
+			const char* animName;
+			bool loop;
+			Transition doneTransition;
+		};
+```
+
+The new state argument, doneTransition, is a deferred transition in that it is returned by the PlayAnim state when it detects that the animation has finished playing. By exposing which transition to make when the animation is done playing makes this reusable state much more flexible. For instance, the Attack state queues up three PlayAnims to play a sequence of three animations before returning back to the Stand state:
+
+```cpp
+	struct Attack : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<PlayAnim_Done>())
+				return SiblingTransition<Stand>();
+
+			return InnerEntryTransition<PlayAnim>(PlayAnim::Args("Attack_1", false,
+				SiblingTransition<PlayAnim>(PlayAnim::Args("Attack_2", false,
+				SiblingTransition<PlayAnim>(PlayAnim::Args("Attack_3", false))))));
+		}
+	};
+```
+
+The Attack state begins by returning an InnerEntryTransition to PlayAnim to play the first animation, and passes in as the doneTransition argument a sibling transition to another instance of PlayAnim, this time to play the second animation, and sibling to a third instance as its doneTransition. The third and final PlayAnim will sibling to PlayAnim_Done, the default doneTransition value, which Attack::GetTransition looks for to sibling back to Stand.
+
+Here's the output from our program:
+
+```
+HSM_1_TestHsm: Init    : struct CharacterStates::Alive
+HSM_1_TestHsm:  Entry   : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Attack
+HSM_1_TestHsm:   Entry   : struct CharacterStates::PlayAnim
+>>> PlayAnim: Attack_1, looping: false
+HSM_1_TestHsm:   Sibling : struct CharacterStates::PlayAnim
+>>> PlayAnim: Attack_2, looping: false
+HSM_1_TestHsm:   Sibling : struct CharacterStates::PlayAnim
+>>> PlayAnim: Attack_3, looping: false
+HSM_1_TestHsm:   Sibling : struct CharacterStates::PlayAnim_Done
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+```
+
+From the output, we can see clearly that the first PlayAnim state siblings to another PlayAnim instance, which in turn siblings to a third PlayAnim instance that finally siblings to PlayAnim_Done, at which point the outer state Attack siblings back to Stand.
+
+In general, passing in transitions to states via state arguments is a powerful technique that increases state reuse.

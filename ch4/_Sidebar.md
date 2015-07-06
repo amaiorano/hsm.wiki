@@ -22,3 +22,6 @@
 - [Restarting States](#restarting-states)
 - [Selector States](#selector-states)
 - [Sharing Functions Across States](#sharing-functions-across-states)
+- [Deferred Transitions](#deferred-transitions)
+  - [Avoiding infinite transition loops](#avoiding-infinite-transition-loops)
+  - [Queueing transitions](#queueing-transitions)
