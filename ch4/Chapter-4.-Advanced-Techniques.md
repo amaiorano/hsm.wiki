@@ -1176,7 +1176,7 @@ We can generalize this technique of accessing the cluster root state from inner 
 
 		virtual void OnEnter()
 		{
-			mRootState = GetOuterState<RootStateType>();
+			mRootState = this->template GetOuterState<RootStateType>();
 			assert(mRootState);
 		}
 
@@ -1233,6 +1233,8 @@ typedef ClusterBaseState<Jump, BaseState> JumpBaseState;
 ```
 
 The Jump_Up and Jump_Down states now invoke ClusterRootState() to access the Jump the state on the stack.
+
+> NOTE: The reason why the call to GetOuterState in ClusterBaseState is prefixed by ```this->template``` is because of C++ argument dependent lookup (ADL) rules. We must let the compiler know that we mean to call the member function named GetOuterState, and one way is to make it explicit by calling it via 'this'. Alternatively, we could also bring in the name by adding a ```using BaseStateType::GetOuterState;``` declaration to the class.
 
 
 ## Restarting States ##
