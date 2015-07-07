@@ -2149,15 +2149,12 @@ A final note on this technique: you may have noticed the ```using BaseType::Owne
 
 So far, we've seen how a state returns what transition to make via its GetState function. You may have noticed that the GetState function is expected to return a Transition object, and we use functions like SiblingTransition\<TargetState>, InnerTransition\<TargetState>, and InnerEntryTransition\<TargetState> to create these Transition objects.
 
-There is nothing special about the Transition class itself; it's a simple class that stores the type of transition it represents (sibling, inner, inner entry, or no transition), the target state of the transition, and optionally state arguments. As such, you can store a Transition instance as a state data member, and return its value via a state's GetTransition function. Doing so allows you to separate the point at which you decide what transition to make from the point at which it's returned. We call this technique *deferring a transition*, and we'll take a look at some examples of it in this section.
-
-
-### Avoiding infinite transition loops ###
+There is nothing special about the Transition class itself; it's a simple class that stores the type of transition it represents (sibling, inner, inner entry, or no transition), the target state of the transition, and optionally state arguments. As such, you can store a Transition instance as a state data member, and return its value via a state's GetTransition function. Doing so allows you to separate the point at which you decide what transition to make from the point at which it's returned. We call this technique *deferring a transition*, and we'll take a look at an example of how to use them in this section.
 
 One reason to use deferred transitions is to avoid (or fix) infinite transition loops. Let's take a look at an example:
 
 ```cpp
-// deferred_transitions_1.cpp
+// deferred_transitions.cpp
 
 #include "hsm/statemachine.h"
 
@@ -2342,13 +2339,17 @@ HSM_1_TestHsm:  Sibling : struct CharacterStates::Crouch
 
 One important thing to note is that deferring transitions this way should not be a general solution. In other words, except when needed, do not opt to compute transitions in Update and return the cached value in GetTransition by default. It is always better to compute and return transitions in GetTransition as much as possible. The rule of thumb should be: after calling StateMachine::ProcessStateTransitions, calling the same function a second time immediately should have no effect on the state stack. This is the best way to avoid being in an unexpected or "in between" state. In our example, calling StateMachine::ProcessStateTransitions a second time *would* result in a different state stack, but we've made an exception in this case because we know we have ended in a valid state, and purposely deferred the transition to avoid an infinite transition loop.
 
+In the example above, we saw how to use deferred transitions to avoid infinite transition loops. There are many other ways to apply this technique, not only to fix problems like infinite transition loops, but to improve state reuse, as we'll see in the next section.
 
-### Queueing transitions ###
 
-Let's take a look at another example of deferred transitions. This time, we will use this technique to queue transitions to be made by the state machine in the future:
+## Reusable States ##
+
+When implementing state machines, as with programming in general, you will want to avoid duplicating code. We've already seen how to avoid duplicating functions by sharing them across states via base state classes [TODO: link to section]. Another useful way to avoid code duplication is by creating *reusable states*, which is the topic of this section.
+
+The key to reusable states is combining two techniques we've covered so far: state arguments [TODO: link to section] and reusable states [TODO: link to section]. Let's take a look at an example:
 
 ```cpp
-// deferred_transitions_2.cpp
+// reusable_states.cpp
 
 #include "hsm/statemachine.h"
 
@@ -2492,7 +2493,7 @@ int main()
 }
 ```
 
-This example is similar to the one from the State Arguments section [TODO: link to section], where a reusable state named PlayAnim can be used to play an animation from any other state. In this version, we've removed a few state arguments to PlayAnim, but have added one new one named doneTransition:
+This example is similar to the one from the State Arguments section [TODO: link to section], where a reusable state named PlayAnim is used to play an animation from any other state. In this version, we've removed a few state arguments to PlayAnim, but have added one new one named doneTransition:
 
 ```cpp
 	struct PlayAnim : BaseState
@@ -2514,7 +2515,7 @@ This example is similar to the one from the State Arguments section [TODO: link 
 		};
 ```
 
-The new state argument, doneTransition, is a deferred transition in that it is returned by the PlayAnim state when it detects that the animation has finished playing. By exposing which transition to make when the animation is done playing makes this reusable state much more flexible. For instance, the Attack state queues up three PlayAnims to play a sequence of three animations before returning back to the Stand state:
+The new state argument, doneTransition, is a deferred transition that is returned by the PlayAnim state when it detects that the animation has finished playing. By exposing which transition to make when the animation is done playing makes this reusable state much more flexible. For instance, the Attack state queues up three PlayAnims to play a sequence of three animations before returning back to the Stand state:
 
 ```cpp
 	struct Attack : BaseState
@@ -2551,4 +2552,4 @@ HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
 
 From the output, we can see clearly that the first PlayAnim state siblings to another PlayAnim instance, which in turn siblings to a third PlayAnim instance that finally siblings to PlayAnim_Done, at which point the outer state Attack siblings back to Stand.
 
-In general, passing in transitions to states via state arguments is a powerful technique that increases state reuse.
+Passing in transitions to states via state arguments is a powerful technique that increases state reuse. One downside to using reusable states is that it can make it more difficult to read and understand a state machine. For instance, in our example, Stand could have made a sibling transition directly to PlayAnim, queuing up the next 2 PlayAnims, and setting the last one to sibling back to Stand. However, to improve readability, Stand siblings to Attack, which is just a "shell" state that starts up the PlayAnim sequence as inner states. This is a good technique as it effectively gives a name to each instance of a reusable state usage.

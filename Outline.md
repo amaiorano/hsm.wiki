@@ -2,13 +2,13 @@
 
 ### Chapter 1 - Getting Started ###
 
-- **(DONE)** - About HSM
-- **(DONE)** - Benefits of HSM
-- **(DONE)** - License
-- **(DONE)** - Installation
+- **(DONE)** About HSM
+- **(DONE)** Benefits of HSM
+- **(DONE)** License
+- **(DONE)** Installation
   - Build Environment
   - Configuration
-- **(DONE)** - Tools
+- **(DONE)** Tools
   - plotHsm
 
 ### Chapter 2 - The Basics ###
@@ -95,29 +95,29 @@
 
 ### Chapter 4 - Advanced Techniques ###
 
-**(DONE)** - Introduction
+- **(DONE)** Introduction
 
-**(DONE)** - StateValue
+- **(DONE)** StateValue
   
-**(DONE)** - StateArgs
+- **(DONE)** StateArgs
 
-**(DONE)** - Storing Data on Cluster Root State
+- **(DONE)** Storing Data on Cluster Root State
 
-**(DONE)** - Restarting states
+- **(DONE)** Restarting states
   - sibling transition to self
   
-**(DONE)** - Selector states
+- **(DONE)** Selector states
   - good for choosing first state (stand vs falling)
   - good for when sibling states can make sibling transitions to every other state with the same conditions - you "ping-pong" to the selector state
 
-**(DONE)** - Share functions via base states
+- **(DONE)** Share functions via base states
   - Starting with StateWithOwner<T>, but also for any set of states
-  
-- Deferred transitions
+
+- **(DONE)** Deferred transitions
   - storing Transitions to later return them in GetTransition
-  
-- Reusable states
-	- Made possible with StateArgs + Deferred transitions
+
+- **(DONE)** Reusable states
+  - Made possible with StateArgs + Deferred transitions
 
 - Parallel HSMs
   - single HSM solves problem of being in many interdependent states
@@ -149,11 +149,11 @@
   - talk about the two orthogonal axes: state stack vs inheritance chain. Confusing to mix both. Can be simpler to use the state stack: don't worry about forgetting to chaining virtual overrides, for example.
   
 - Do as much as possible within a single ProcessStateTransitions (within a single frame, rather than over multiple frames)
-	- Use transient 'Done' states instead of setting bools
-	
+  - Use transient 'Done' states instead of setting bools
+
 - Use RAII classes as state data members
 
 - Prefer having states drive actions (via StateValue for e.g.) over using IsInState outside the state machine.
-	- Less coupled, easier to rename states, or add new states that exhibit the same behaviour, etc.
+  - Less coupled, easier to rename states, or add new states that exhibit the same behaviour, etc.
 
 - Summary
