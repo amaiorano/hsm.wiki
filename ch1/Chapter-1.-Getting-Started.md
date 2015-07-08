@@ -18,9 +18,9 @@ HSM is particularly well suited to games, or any environment where state changes
 
 ## License ##
 
-HSM is an open-source library distributed under the MIT License. In a nutshell, it is a permissive license that allows users to modify the source, and does not force users to distribute the source code with the executable.
+HSM is an open-source library distributed under the MIT License. In a nutshell, it is a permissive license that allows users to modify the source, and does not force users to distribute the source code with the executable. Of course, although not necessary, if you do decide to use HSM, some form of acknowledgement would certainly be appreciated.
 
-Please see the [license file](../blob/master/LICENSE.txt) for more details: 
+Please see the [license file](../blob/master/LICENSE.txt) for more details.
 
 
 ## Installation ##
@@ -44,7 +44,27 @@ By default, HSM is configured to be compatible with standard C++ projects, makin
 
 Most of the contents of config.h are self-explanatory; but here are a couple of notes for some of the configurable types and definitions:
 
-* HSM_STD_VECTOR and HSM_STD_STRING are expected to define types that provide a subset of the std::vector and std::string functionality, respectively. Some code bases avoid using the STL, and define their own types, which are not necessarily compatible with the STL in terms of interface. In this case, one solution would be to provide a wrapper that implements the functionality subset of the STL types to your own types. If this proves too difficult, it may be simpler to replace HSM code that makes use of these types with your own. 
+* HSM_STD_VECTOR and HSM_STD_STRING are expected to define types that provide a subset of the std::vector and std::string functionality, respectively. Some code bases avoid using the STL, and define their own types, which are not necessarily compatible with the STL in terms of interface. In this case, one solution would be to provide a wrapper that implements the functionality subset of the STL types to your own types. If this proves too difficult, it may be simpler to replace HSM code that makes use of these types with your own.
+
+### RTTI ###
+
+HSM requires run-time type information (RTTI) for certain features to work. If standard C++ RTTI is enabled in your compiler settings, HSM will use it, and you don't have to worry about it. However, if standard C++ RTTI is explicitly disabled, HSM will enable its custom RTTI, which requires that you add the macro DEFINE_HSM_STATE to each state that you define, for example:
+
+```cpp
+	struct Alive : BaseState
+	{
+		DEFINE_HSM_STATE(Alive)
+	
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+```
+
+The DEFINE_HSM_STATE macro adds functions used by the custom RTTI system. Note that if you like, you can *always* add this macro to your states, whether you're using custom RTTI or not, as it is defined to nothing in the latter case.
+
+If standard RTTI is enabled for your project, but you wish to force HSM to use its custom RTTI for whatever reason, you can set the HSM_FORCE_CUSTOM_RTTI to 1 in config.h.
 
 
 ## Tools ##

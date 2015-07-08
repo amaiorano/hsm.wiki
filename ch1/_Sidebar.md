@@ -14,5 +14,6 @@
 - [Installation](#installation)
   - [Build Environment](#build-environment)
   - [Configuration](#configuration)
+  - [RTTI](#rtti)
 - [Tools](#tools)
   - [plotHsm](#plothsm)

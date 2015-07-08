@@ -8,6 +8,7 @@
 - **(DONE)** Installation
   - Build Environment
   - Configuration
+  - RTTI
 - **(DONE)** Tools
   - plotHsm
 
@@ -126,8 +127,6 @@
 - Sharing HSMs
   - Shared states (templated state for different Owner)
   - Shared HSM with state overrides
-
-- RTTI --> this should probably be covered in the "setup" or "configuration" section
 
 - Summary
 
