@@ -120,13 +120,16 @@
 - **(DONE)** Reusable states
   - Made possible with StateArgs + Deferred transitions
 
+- **(DONE)** Sharing States
+  - Sharing states with unrelated owners (templated)
+  - Sharing states with related owners (StateWithOwner<CommonOwner>)
+  
+- Sharing State Machines
+  - Shared HSM with state overrides
+
 - Parallel HSMs
   - single HSM solves problem of being in many interdependent states
   - but what about being in many independent, but related, states at the same time?
-
-- Sharing HSMs
-  - Shared states (templated state for different Owner)
-  - Shared HSM with state overrides
 
 - Summary
 

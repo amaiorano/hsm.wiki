@@ -2555,3 +2555,599 @@ HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
 From the output, we can see clearly that the first PlayAnim state siblings to another PlayAnim instance, which in turn siblings to a third PlayAnim instance that finally siblings to PlayAnim_Done, at which point the outer state Attack siblings back to Stand.
 
 Passing in transitions to states via state arguments is a powerful technique that increases state reuse. One downside to using reusable states is that it can make it more difficult to read and understand a state machine. For instance, in our example, Stand could have made a sibling transition directly to PlayAnim, queuing up the next 2 PlayAnims, and setting the last one to sibling back to Stand. However, to improve readability, Stand siblings to Attack, which is just a "shell" state that starts up the PlayAnim sequence as inner states. This is a good technique as it effectively gives a name to each instance of a reusable state usage.
+
+
+## Sharing HSMs ###
+
+In all our examples so far, we've looked at how to author a single state machine, say, for a character controller. However, in a real project, you will likely find yourself needing to implement multiple state machines for different systems. In such situations, we would like to avoid duplicating code as much as possible. In this section, we will look at a couple of different techniques to share state machine code.
+
+
+### Sharing states with unrelated owners ###
+
+One common situation that often arises when authoring state machines is the need to share a state, or a set of states, across different state machines. For example, say we're writing a game, and we have a state machine to control the hero, and another one to control enemies, and in both these state machines, we want to be able to play animations. The following example code shows how we can share PlayAnim states across both state machines:
+
+```cpp
+// shared_states_unrelated_owners.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+struct SharedStates
+{
+	template <typename BaseState>
+	struct PlayAnim_Done : BaseState
+	{
+	};
+
+	template <typename BaseState>
+	struct PlayAnim : BaseState
+	{
+		using BaseState::Owner;
+
+		struct Args : StateArgs
+		{
+			Args(const char* animName
+				, bool loop = true
+				, const Transition& doneTransition = SiblingTransition< PlayAnim_Done<BaseState> >()
+				)
+				: animName(animName)
+				, loop(loop)
+				, doneTransition(doneTransition)
+			{}
+
+			const char* animName;
+			bool loop;
+			Transition doneTransition;
+		};
+
+		virtual void OnEnter(const Args& args)
+		{
+			Owner().mAnimComponent.PlayAnim(args.animName, args.loop);
+			mDoneTransition = args.doneTransition;
+		}
+
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAnimComponent.IsFinished())
+				return mDoneTransition;
+
+			return NoTransition();
+		}
+
+		Transition mDoneTransition;
+	};
+};
+
+class AnimComponent
+{
+public:
+	AnimComponent() : mLoop(false) {}
+	void PlayAnim(const char* name, bool loop)
+	{
+		printf(">>> PlayAnim: %s, looping: %s\n", name, loop ? "true" : "false");
+		mLoop = loop;
+	}
+
+	bool IsFinished() const { return !mLoop; }
+
+private:
+	bool mLoop;
+};
+
+
+////////////////////// Hero //////////////////////
+
+class Hero
+{
+public:
+	Hero();
+	void Update();
+
+	// Public to simplify sample
+	bool mAttack;
+
+private:
+	friend struct SharedStates;
+	friend struct HeroStates;
+	StateMachine mStateMachine;
+
+	AnimComponent mAnimComponent;
+};
+
+struct HeroStates
+{
+	struct BaseState : StateWithOwner<Hero>
+	{
+	};
+
+	typedef SharedStates::PlayAnim_Done<BaseState> PlayAnim_Done;
+	typedef SharedStates::PlayAnim<BaseState> PlayAnim;
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAttack)
+			{
+				Owner().mAttack = false;
+				return SiblingTransition<Attack>();
+			}
+
+			return NoTransition();
+		}
+	};
+
+	struct Attack : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<PlayAnim_Done>())
+				return SiblingTransition<Stand>();
+
+			return InnerEntryTransition<PlayAnim>(PlayAnim::Args("Attack_1", false));
+		}
+	};
+};
+
+Hero::Hero()
+	: mAttack(false)
+{
+	mStateMachine.Initialize<HeroStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void Hero::Update()
+{
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+////////////////////// Enemy //////////////////////
+
+class Enemy
+{
+public:
+	Enemy();
+	void Update();
+
+	// Public to simplify sample
+	bool mAttack;
+
+private:
+	friend struct SharedStates;
+	friend struct EnemyStates;
+	StateMachine mStateMachine;
+
+	AnimComponent mAnimComponent;
+};
+
+struct EnemyStates
+{
+	struct BaseState : StateWithOwner<Enemy>
+	{
+	};
+
+	typedef SharedStates::PlayAnim_Done<BaseState> PlayAnim_Done;
+	typedef SharedStates::PlayAnim<BaseState> PlayAnim;
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAttack)
+			{
+				Owner().mAttack = false;
+				return SiblingTransition<Attack>();
+			}
+
+			return NoTransition();
+		}
+	};
+
+	struct Attack : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<PlayAnim_Done>())
+				return SiblingTransition<Stand>();
+
+			return InnerEntryTransition<PlayAnim>(PlayAnim::Args("Attack_1", false));
+		}
+	};
+};
+
+Enemy::Enemy()
+	: mAttack(false)
+{
+	mStateMachine.Initialize<EnemyStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void Enemy::Update()
+{
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+
+////////////////////// main //////////////////////
+
+int main()
+{
+	Hero hero;
+	hero.Update();
+	hero.mAttack = true;
+	hero.Update();
+
+	Enemy enemy;
+	enemy.Update();
+	enemy.mAttack = true;
+	enemy.Update();
+}
+```
+
+In this example, we have two state machines: one for the Hero class and one for the Enemy class. In both state machines, state Attack wants to push the PlayAnim state, and checks for the PlayAnim_Done state. The definitions for these states is in a struct named SharedStates:
+
+```cpp
+struct SharedStates
+{
+	template <typename BaseState>
+	struct PlayAnim_Done : BaseState
+	{
+	};
+
+	template <typename BaseState>
+	struct PlayAnim : BaseState
+	{
+		using BaseState::Owner;
+
+		<snip>
+	};
+};
+```
+
+These states look very much like the usual states that we write, but with a couple of important differences. First of all, they are template classes so that the base state class can be specified. We do this because the base state classes are different and unrelated types in both our state machines:
+
+```cpp
+struct HeroStates
+{
+	struct BaseState : StateWithOwner<Hero>
+	{
+	};
+	
+	<snip>
+};
+
+<snip>
+
+struct EnemyStates
+{
+	struct BaseState : StateWithOwner<Enemy>
+	{
+	};
+	
+	<snip>
+};
+```
+
+As usual, our BaseState is a StateWithOwner<OwnerType>, and in our example, the OwnerTypes, Hero and Enemy are unrelated. Now one consequence of using template classes to represent our states is that we need to deal with C++ argument dependent lookup (ADL) rules. For instance, the PlayAnim state makes calls to the Owner() function, which is expected to be implemented in its base class. As the base class is a template type, the calls to Owner() depend on the template argument, so we must let the compiler know that this is the case. We solve this by bringing in the dependent name into the PlayAnim class with a using declaration: ```using BaseState::Owner;```. Alternatively, you can also prefix each call to Owner() with ```this->``` to achieve the same result.
+
+That's all there is to it! With this technique, states can be easily shared between arbitrary state machines with unrelated owners. Of course, one important thing to keep in mind is that, although the base states don't have to be related, they must provide the same functions or types that are accessed by that state. In our example, the PlayAnim state expects an AnimComponent named mAnimComponent to exist on the Owner type.
+
+
+### Sharing states with related owners ###
+
+Although the technique we presented in the previous section works for states with unrelated owner types, we can simplify the technique when the owner types _are_ related. Let's take a look at a modified version of our example where both Hero and Enemy derive from a common base named Character:
+
+```cpp
+// shared_states_related_owners.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class AnimComponent
+{
+public:
+	AnimComponent() : mLoop(false) {}
+	void PlayAnim(const char* name, bool loop)
+	{
+		printf(">>> PlayAnim: %s, looping: %s\n", name, loop ? "true" : "false");
+		mLoop = loop;
+	}
+
+	bool IsFinished() const { return !mLoop; }
+
+private:
+	bool mLoop;
+};
+
+////////////////////// Character //////////////////////
+
+class Character
+{
+public:
+	void Update();
+
+protected:
+	friend struct SharedStates;
+	StateMachine mStateMachine;
+	AnimComponent mAnimComponent;
+};
+
+void Character::Update()
+{
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+struct SharedStates
+{
+	// These states can be shared by state machines with Character-derived owners
+
+	struct BaseState : StateWithOwner<Character>
+	{
+	};
+
+	struct PlayAnim_Done : BaseState
+	{
+	};
+
+	struct PlayAnim : BaseState
+	{
+		struct Args : StateArgs
+		{
+			Args(const char* animName
+				, bool loop = true
+				, const Transition& doneTransition = SiblingTransition<PlayAnim_Done>()
+				)
+				: animName(animName)
+				, loop(loop)
+				, doneTransition(doneTransition)
+			{}
+
+			const char* animName;
+			bool loop;
+			Transition doneTransition;
+		};
+
+		virtual void OnEnter(const Args& args)
+		{
+			Owner().mAnimComponent.PlayAnim(args.animName, args.loop);
+			mDoneTransition = args.doneTransition;
+		}
+
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAnimComponent.IsFinished())
+				return mDoneTransition;
+
+			return NoTransition();
+		}
+
+		Transition mDoneTransition;
+	};
+};
+
+////////////////////// Hero //////////////////////
+
+class Hero : public Character
+{
+public:
+	Hero();
+
+	// Public to simplify sample
+	bool mAttack;
+
+private:
+	friend struct HeroStates;
+};
+
+
+struct HeroStates
+{
+	struct BaseState : StateWithOwner<Hero, SharedStates::BaseState>
+	{
+	};
+
+	typedef SharedStates::PlayAnim_Done PlayAnim_Done;
+	typedef SharedStates::PlayAnim PlayAnim;
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAttack)
+			{
+				Owner().mAttack = false;
+				return SiblingTransition<Attack>();
+			}
+
+			return NoTransition();
+		}
+	};
+
+	struct Attack : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<PlayAnim_Done>())
+				return SiblingTransition<Stand>();
+
+			return InnerEntryTransition<PlayAnim>(PlayAnim::Args("Attack_1", false));
+		}
+	};
+};
+
+Hero::Hero()
+	: mAttack(false)
+{
+	mStateMachine.Initialize<HeroStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+
+////////////////////// Enemy //////////////////////
+
+class Enemy : public Character
+{
+public:
+	Enemy();
+
+	// Public to simplify sample
+	bool mAttack;
+
+private:
+	friend struct EnemyStates;
+};
+
+struct EnemyStates
+{
+	struct BaseState : StateWithOwner<Enemy, SharedStates::BaseState>
+	{
+	};
+
+	typedef SharedStates::PlayAnim_Done PlayAnim_Done;
+	typedef SharedStates::PlayAnim PlayAnim;
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAttack)
+			{
+				Owner().mAttack = false;
+				return SiblingTransition<Attack>();
+			}
+
+			return NoTransition();
+		}
+	};
+
+	struct Attack : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<PlayAnim_Done>())
+				return SiblingTransition<Stand>();
+
+			return InnerEntryTransition<PlayAnim>(PlayAnim::Args("Attack_1", false));
+		}
+	};
+};
+
+Enemy::Enemy()
+	: mAttack(false)
+{
+	mStateMachine.Initialize<EnemyStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+
+////////////////////// main //////////////////////
+
+int main()
+{
+	Hero hero;
+	hero.Update();
+	hero.mAttack = true;
+	hero.Update();
+
+	Enemy enemy;
+	enemy.Update();
+	enemy.mAttack = true;
+	enemy.Update();
+}
+```
+
+In this example, we've introduced a new Character base class that both Hero and Enemy derive from. We've moved some of the common members into Character, such as the StateMachine and AnimComponent data members. Now that both Hero and Enemy derive from Character, the states in SharedStates are no longer template classes; instead, they now derive from ```StateWithOwner<Character>```. Notice how we no longer have to deal with C++ ADL rules. The states simply access their owner type, Character, via the Owner() member.
+
+Consequently, the typedefs for the shared states in both HeroStates and EnemyStates has also been simplified as we no longer need to specify the owner type as a template parameter:
+
+```cpp
+	typedef SharedStates::PlayAnim_Done PlayAnim_Done;
+	typedef SharedStates::PlayAnim PlayAnim;
+```
+
+There is one final difference between this example and the one from the last section. Take a look at how the BaseState structs are defined in both HeroStates and EnemyStates:
+
+```cpp
+struct HeroStates
+{
+	struct BaseState : StateWithOwner<Hero, SharedStates::BaseState>
+	{
+	};
+
+	<snip>
+};
+
+struct EnemyStates
+{
+	struct BaseState : StateWithOwner<Enemy, SharedStates::BaseState>
+	{
+	};
+
+	<snip>
+};
+```
+
+Notice how we specify ```SharedStates::BaseState``` as a second template parameter to StateWithOwner. This second template parameter is an optional parameter that specifies StateWithOwner's base class:
+
+```cpp
+namespace hsm {
+
+template <typename OwnerType, typename StateBaseType = State>
+struct StateWithOwner : StateBaseType
+
+<snip>
+
+};
+```
+
+As you can see, by default, StateWithOwner will derive from ```hsm::State```, the base class for all States in HSM. In our example, we choose, instead, to derive from ```SharedStates::BaseState```. For example, the inheritance chain for ```HeroStates::BaseState``` looks like this (from base to most-derived):
+
+|Inheritance Chain                                   |
+|----------------------------------------------------|
+|hsm::State                                          |
+|hsm::StateWithOwner<Enemy>                          |
+|SharedStates::BaseState                             |
+|hsm::StateWithOwner<Hero, SharedStates::BaseState>  |
+|HeroStates::BaseState                               |
+
+Effectively, we've simply made sure to derive HeroStates::BaseState from SharedStates::BaseState. Is this necessary? No, not in our example. However, by doing this, we can now add functions to SharedStates::BaseState that would be accessible by all states in both HeroStates and EnemyStates. So not only are we able to share states across our state machines, but also functions.
