@@ -124,8 +124,7 @@
   - Sharing states with unrelated owners (templated)
   - Sharing states with related owners (StateWithOwner<CommonOwner>)
   
-- Sharing State Machines
-  - Shared HSM with state overrides
+- **(DONE)** Sharing State Machines (State Overrides)
 
 - Parallel HSMs
   - single HSM solves problem of being in many interdependent states

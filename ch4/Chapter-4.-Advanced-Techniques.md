@@ -3151,3 +3151,291 @@ As you can see, by default, StateWithOwner will derive from ```hsm::State```, th
 |HeroStates::BaseState                               |
 
 Effectively, we've simply made sure to derive HeroStates::BaseState from SharedStates::BaseState. Is this necessary? No, not in our example. However, by doing this, we can now add functions to SharedStates::BaseState that would be accessible by all states in both HeroStates and EnemyStates. So not only are we able to share states across our state machines, but also functions.
+
+
+## Sharing State Machines (State Overrides) ##
+
+In the previous section, we learned how to share states across different state machines. This is a very useful technique that works well for _leaf_ states - that is, states that are pushed deeper on the stack. However, it's not always easy to generalize the more outer states of state machines. In the previous section's example where Hero and Enemy that both derive from Character, the state machines for both classes are very similar. It would be nice to be able to share a core state machine structure between the two classes, while allowing each one to _override_ specific states. In this section, we will take a look at how to achieve exactly that by using the state override feature of HSM:
+
+```cpp
+// state_overrides.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+////////////////////// Character //////////////////////
+
+class Character
+{
+public:
+	Character();
+	void Update();
+
+	// Public to simplify sample
+	bool mAttack;
+	bool mJump;
+
+protected:
+	friend struct CharacterStates;
+	StateMachine mStateMachine;
+};
+
+struct CharacterStates
+{
+	struct BaseState : StateWithOwner<Character>
+	{
+	};
+
+	struct PlayAnim_Done : BaseState
+	{
+	};
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAttack)
+			{
+				Owner().mAttack = false;
+				return SiblingTransition(GetStateOverride<Attack>());
+			}
+
+			if (Owner().mJump)
+			{
+				Owner().mJump = false;
+				return SiblingTransition(GetStateOverride<Jump>());
+			}
+
+			return NoTransition();
+		}
+	};
+
+	struct Attack : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Stand>();
+		}
+	};
+
+	struct Jump : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Stand>();
+		}
+	};
+};
+
+Character::Character()
+	: mAttack(false)
+	, mJump(false)
+
+{
+	mStateMachine.Initialize<CharacterStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void Character::Update()
+{
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+
+////////////////////// Hero //////////////////////
+
+class Hero : public Character
+{
+public:
+	Hero();
+
+private:
+	friend struct HeroStates;
+};
+
+struct HeroStates
+{
+	struct BaseState : StateWithOwner<Hero, CharacterStates::BaseState>
+	{
+	};
+
+	struct Attack : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<CharacterStates::Stand>();
+		}
+	};
+
+	struct Jump : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<CharacterStates::Stand>();
+		}
+	};
+};
+
+Hero::Hero()
+{
+	mStateMachine.AddStateOverride<CharacterStates::Attack, HeroStates::Attack>();
+	mStateMachine.AddStateOverride<CharacterStates::Jump, HeroStates::Jump>();
+}
+
+
+////////////////////// Enemy //////////////////////
+
+class Enemy : public Character
+{
+public:
+	Enemy();
+
+private:
+	friend struct EnemyStates;
+};
+
+
+struct EnemyStates
+{
+	struct BaseState : StateWithOwner<Enemy, CharacterStates::BaseState>
+	{
+	};
+
+	struct Attack : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<CharacterStates::Stand>();
+		}
+	};
+};
+
+Enemy::Enemy()
+{
+	mStateMachine.AddStateOverride<CharacterStates::Attack, EnemyStates::Attack>();
+}
+
+
+////////////////////// main //////////////////////
+
+int main()
+{
+	Hero hero;
+	hero.Update();
+	hero.mAttack = true;
+	hero.Update();
+	hero.mJump = true;
+	hero.Update();
+
+	printf("\n");
+
+	Enemy enemy;
+	enemy.Update();
+	enemy.mAttack = true;
+	enemy.Update();
+	enemy.mJump = true;
+	enemy.Update();
+}
+```
+
+In the example above, we have a single state machine defined for the Character class in the CharacterStates struct. This state machine looks a lot like the ones we've seen so far, except for one important difference, which can be seen in the Stand state:
+
+```cpp
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mAttack)
+			{
+				Owner().mAttack = false;
+				return SiblingTransition(GetStateOverride<Attack>());
+			}
+
+			if (Owner().mJump)
+			{
+				Owner().mJump = false;
+				return SiblingTransition(GetStateOverride<Jump>());
+			}
+
+			return NoTransition();
+		}
+	};
+```
+
+Rather than returning the usual ```SiblingTransition<Attack>()```, for example, we now use an overload of SiblingTransition that accepts a runtime-defined parameter for which state to transition to, which in this case is returned by the function ```GetStateOverride<Attack>()```. What this means is that we are asking the state machine to return a sibling transition to the CharacterStates::Attack state by default, unless an override has been defined for that state. We do this for both the Attack and Jump states, effectively providing _hooks_ to override these specific states.
+
+Now let's look at how these states are overridden. The Hero class wants to override both the Attack and Jump states, so it defines its own versions of these states in the HeroStates struct:
+
+```cpp
+struct HeroStates
+{
+	struct BaseState : StateWithOwner<Hero, CharacterStates::BaseState>
+	{
+	};
+
+	struct Attack : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<CharacterStates::Stand>();
+		}
+	};
+
+	struct Jump : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<CharacterStates::Stand>();
+		}
+	};
+};
+```
+
+To override the versions of these states defined in CharacterStates, Hero explicitly does so in its constructor:
+
+```cpp
+Hero::Hero()
+{
+	mStateMachine.AddStateOverride<CharacterStates::Attack, HeroStates::Attack>();
+	mStateMachine.AddStateOverride<CharacterStates::Jump, HeroStates::Jump>();
+}
+```
+
+The ```StateMachine::AddStateOverride``` function can be used to dynamically add an override at any time for given state machine instance, while ```StateMachine::RemoveStateOverride``` can be used to remove an override. In this example, we want to permanently override the states, so we do this once in the constructor.
+
+The Enemy class is implemented similarly to Hero, except it only overrides the Attack state.
+
+Let's take a look at the output from this program:
+
+```
+HSM_1_TestHsm: Init    : struct CharacterStates::Alive
+HSM_1_TestHsm:  Entry   : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct HeroStates::Attack
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct HeroStates::Jump
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+
+HSM_1_TestHsm: Init    : struct CharacterStates::Alive
+HSM_1_TestHsm:  Entry   : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct EnemyStates::Attack
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Jump
+HSM_1_TestHsm:  Sibling : struct CharacterStates::Stand
+```
+
+From this output, we can clearly see how both the Hero and Enemy state overrides end up being transitioned to from the Stand state.
+
+The mechanism behind state overrides isn't particularly complicated. When you add an override, internally the state machine just stores this mapping of source to target state, and when you call ```GetStateOverride<SourceState>```, the mapped state is returned if found, otherwise the source state is returned.
+
+You might be wondering why we need to bother with calling GetStateOverride explicitly - why doesn't the state machine just always check the mapping for every transition? There are two reasons: first, we don't want to pay the performance penalty of looking up state overrides for every transition, especially if we don't use this feature. Second, because the state override hooks are explicit, it makes it easier to understand a state machine and know where states might be overridden. This is very much analogous to how class functions must be explicitly declared as virtual to be overridden in derived classes.
