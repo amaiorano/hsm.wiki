@@ -3439,3 +3439,488 @@ From this output, we can clearly see how both the Hero and Enemy state overrides
 The mechanism behind state overrides isn't particularly complicated. When you add an override, internally the state machine just stores this mapping of source to target state, and when you call ```GetStateOverride<SourceState>```, the mapped state is returned if found, otherwise the source state is returned.
 
 You might be wondering why we need to bother with calling GetStateOverride explicitly - why doesn't the state machine just always check the mapping for every transition? There are two reasons: first, we don't want to pay the performance penalty of looking up state overrides for every transition, especially if we don't use this feature. Second, because the state override hooks are explicit, it makes it easier to understand a state machine and know where states might be overridden. This is very much analogous to how class functions must be explicitly declared as virtual to be overridden in derived classes.
+
+
+## Parallel State Machines ##
+
+As we have seen, using a hierarchical state machine is a useful tool to represent multiple states at different levels of abstraction. In effect, it is very much like running a non-hierarchical state machine where any state itself may run another state machine, and so on. Although we are effectively running _multiple_ state machines, the existence of inner machines depends on the outer state machines. Put another way: an inner state cannot "survive" across outer state transitions. Sometimes we need that, and the solution is to run multiple state machines in parallel.
+
+HSM does not have any special support for parallel state machines. All you need to do is run multiple instances of hsm::StateMachine; the tricky part is keeping them in sync. In this section, we'll take a look at one way to do that using the features of HSM we've seen so far.
+
+The motivation behind the example below is to implement a character controller with the following gameplay constraints:
+
+- Our character can stand, move, jump, and reload its weapon;
+- Reloading cannot happen while jumping. Thus, if the character is standing or moving around, it can reload; if it's jumping, it can't reload; and if it starts reloading while standing/moving, and then jumps, the reload is cancelled.
+
+The key here is that reloading is a parallel process: you can start the reload process while toggling between standing and moving at any time; however, if you jump, reloading is cancelled and cannot happen again until jumping is finished.
+
+In our example, we implement two state machines to solve this problem: a "full body" state machine that controls the full body actions and animations, like stand/move/jump; and an "upper body" state machine that controls upper-body actions and animations like reloading.
+
+```cpp
+// parallel_state_machines.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class Hero
+{
+public:
+	Hero();
+	void Update();
+
+	// Public to simplify sample
+	bool mMove;
+	bool mJump;
+	bool mReload;
+
+private:
+
+	// Functions that simulate playing an animation that always lasts 3 frames
+	void PlayAnim(const char*) { mAnimFrame = 0; }
+	bool IsAnimDone() const { return mAnimFrame >= 2; }
+
+	void ReloadWeapon() { printf(">>> WEAPON RELOADED!\n"); }
+
+	friend struct HeroFullBodyStates;
+	friend struct HeroUpperBodyStates;
+	StateMachine mStateMachines[2];
+
+	hsm::StateValue<bool> mUpperBodyEnabled;
+
+	int mAnimFrame;
+};
+
+struct HeroFullBodyStates
+{
+	struct BaseState : StateWithOwner<Hero>
+	{
+	};
+
+	struct Alive : BaseState
+	{
+		virtual void OnEnter()
+		{
+			// By default, upper body is enabled
+			SetStateValue(Owner().mUpperBodyEnabled) = true;
+		}
+
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mMove)
+			{
+				return SiblingTransition<Move>();
+			}
+
+			if (Owner().mJump)
+			{
+				Owner().mJump = false;
+				return SiblingTransition<Jump>();
+			}
+
+			return NoTransition();
+		}
+	};
+
+	struct Move : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (!Owner().mMove)
+			{
+				return SiblingTransition<Stand>();
+			}
+
+			if (Owner().mJump)
+			{
+				Owner().mJump = false;
+				return SiblingTransition<Jump>();
+			}
+			
+			return NoTransition();
+		}
+	};
+
+	struct Jump : BaseState
+	{
+		virtual void OnEnter()
+		{
+			// Don't allow upper body to do anything while jumping
+			SetStateValue(Owner().mUpperBodyEnabled) = false;
+			Owner().PlayAnim("Jump");
+		}
+
+		virtual Transition GetTransition()
+		{
+			if (Owner().IsAnimDone())
+			{
+				if (!Owner().mMove)
+				{
+					return SiblingTransition<Stand>();
+				}
+				else
+				{
+					return SiblingTransition<Move>();
+				}
+			}
+
+			return NoTransition();
+		}
+	};
+};
+
+struct HeroUpperBodyStates
+{
+	struct BaseState : StateWithOwner < Hero >
+	{
+	};
+
+	struct Disabled : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mUpperBodyEnabled)
+				return SiblingTransition<Enabled>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Enabled : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (!Owner().mUpperBodyEnabled)
+				return SiblingTransition<Disabled>();
+
+			return InnerEntryTransition<Idle>();
+		}
+	};
+
+	struct Idle : BaseState
+	{
+		virtual void OnEnter()
+		{
+			Owner().PlayAnim("Idle");
+		}
+
+		virtual Transition GetTransition()
+		{
+			if (Owner().mReload)
+			{
+				Owner().mReload = false;
+				return SiblingTransition<Reload>();
+			}
+
+			return NoTransition();
+		}
+	};
+
+	struct Reload : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<Reload_Done>())
+				return SiblingTransition<Idle>();
+
+			return InnerEntryTransition<Reload_PlayAnim>();
+		}
+	};
+
+	struct Reload_PlayAnim : BaseState
+	{
+		virtual void OnEnter()
+		{
+			Owner().PlayAnim("Reload");
+		}
+
+		virtual Transition GetTransition()
+		{
+			if (Owner().IsAnimDone())
+				return SiblingTransition<Reload_Done>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Reload_Done : BaseState
+	{
+		virtual void OnEnter()
+		{
+			// Only once we're done the anim to we actually reload our weapon
+			Owner().ReloadWeapon();
+		}
+	};
+};
+
+Hero::Hero()
+	: mMove(false)
+	, mJump(false)
+	, mReload(false)
+	, mUpperBodyEnabled(false)
+
+{
+	mStateMachines[0].Initialize<HeroFullBodyStates::Alive>(this);
+	mStateMachines[0].SetDebugInfo("FullBody ", TraceLevel::Basic);
+
+	mStateMachines[1].Initialize<HeroUpperBodyStates::Disabled>(this);
+	mStateMachines[1].SetDebugInfo("UpperBody", TraceLevel::Basic);
+}
+
+void Hero::Update()
+{
+	// Update state machines
+	for (int i = 0; i < 2; ++i)
+	{
+		mStateMachines[i].ProcessStateTransitions();
+		mStateMachines[i].UpdateStates();
+	}
+
+	++mAnimFrame;
+}
+
+////////////////////// main //////////////////////
+
+int main()
+{
+	Hero hero;
+	
+	int whichUpdate = 0;
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+
+	printf(">>> Input: Reload\n");
+	hero.mReload = true;
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+
+	printf(">>> Input: Move\n");
+	hero.mMove = true;
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+
+	printf(">>> Input: Reload\n");
+	hero.mReload = true;
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+
+	printf(">>> Input: Jump\n");
+	hero.mJump = true;
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+}
+```
+
+The first thing to notice is that the Hero class contains an array of 2 state machine instances, ```StateMachine mStateMachines[2]```, which are initialized in the constructor, and updated in Hero's Update function:
+
+```cpp
+Hero::Hero()
+<snip>
+{
+	mStateMachines[0].Initialize<HeroFullBodyStates::Alive>(this);
+	mStateMachines[0].SetDebugInfo("FullBody ", TraceLevel::Basic);
+
+	mStateMachines[1].Initialize<HeroUpperBodyStates::Disabled>(this);
+	mStateMachines[1].SetDebugInfo("UpperBody", TraceLevel::Basic);
+}
+
+void Hero::Update()
+{
+	// Update state machines
+	for (int i = 0; i < 2; ++i)
+	{
+		mStateMachines[i].ProcessStateTransitions();
+		mStateMachines[i].UpdateStates();
+	}
+<snip>
+}
+```
+
+The implementation of each state machine can be found in the HeroFullBodyStates struct and the HeroUpperBodyStates struct. Let's take a look at the plots of both state machines:
+
+The FullBody state machine:
+
+![parallel_state_machines_fullbody](images/ch4/parallel_state_machines_fullbody.cpp.dot.png)
+
+The UpperBody state machine:
+
+![parallel_state_machines_upperbody](images/ch4/parallel_state_machines_upperbody.cpp.dot.png)
+
+The FullBody state machine is straightforward: it controls moving, standing, and jumping. The UpperBody state machine is slightly more complex: the upper body is either enabled or disabled; in a real game, being "enabled" would mean animations could override the upper part of the character's skeleton, otherwise when "disabled", the full body animation controls the entire skeleton. While enabled, the UpperBody is either Idle (playing an idle animation), or in the Reload state.
+
+The Reload state starts off a sequence where it first enters Reload_PlayAnim, responsible for playing a reload animation, before it siblings to Reload_Done, which is when the character's weapon is actually reloaded. If the animation doesn't get a chance to finish playing, then the weapon does not get reloaded. This is exactly what would happen if the player were to jump while the reload animation is playing. To illustrate this situation, the example code implements animation playback as always taking 3 frames to complete (see ```mAnimFrame```).
+
+To synchronize the FullBody and UpperBody state machines, we use a StateValue: ```hsm::StateValue<bool> mUpperBodyEnabled```. This boolean StateValue is set to true while the FullBody is in the Alive state, and is only set to false while in the Jump state (one of Alive's inner state). The UpperBody state machine simply polls this StateValue to determine whether it should be in the Enabled or Disabled state.
+
+Now let's see this code in action. Rather than simply show the output from the code in one block, we will mix snippets of the code in ```main``` with the corresponding output, and explain each part.
+
+Code from main:
+
+```cpp
+	Hero hero;
+	
+	int whichUpdate = 0;
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+```
+
+Output:
+
+```
+>>> Update 0
+HSM_1_FullBody : Init    : struct HeroFullBodyStates::Alive
+HSM_1_FullBody :  Entry   : struct HeroFullBodyStates::Stand
+HSM_1_UpperBody: Init    : struct HeroUpperBodyStates::Disabled
+HSM_1_UpperBody: Sibling : struct HeroUpperBodyStates::Enabled
+HSM_1_UpperBody:  Entry   : struct HeroUpperBodyStates::Idle
+```
+
+At this point, we've created a Hero with default values and have updated it once. Here we see how the FullBody state machine ends up in Alive.Stand, while the UpperBody state machine ends up in Enabled.Idle.
+
+Code from main (continued):
+
+```cpp
+	printf(">>> Input: Reload\n");
+	hero.mReload = true;
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+```
+
+Output:
+
+```
+>>> Input: Reload
+>>> Update 1
+HSM_1_UpperBody:  Sibling : struct HeroUpperBodyStates::Reload
+HSM_1_UpperBody:   Entry   : struct HeroUpperBodyStates::Reload_PlayAnim
+```
+
+We've initiated a reload, which results in the UpperBody state machine transitioning from Idle to Reload. Note that it starts up the reload sequence by playing a reload animation in the Reload_PlayAnim state. In our example, this will take 2 more Update calls to complete.
+
+Code from main (continued):
+
+```cpp
+	printf(">>> Input: Move\n");
+	hero.mMove = true;
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+```
+
+Output:
+
+```
+>>> Input: Move
+>>> Update 2
+HSM_1_FullBody :  Sibling : struct HeroFullBodyStates::Move
+```
+
+Now while reloading, we decide to start moving. This simply affects the FullBody state machine, making it sibling from Stand to Move. Note that this has no affect on the UpperBody state machine, which happily continues reloading.
+
+Code from main (continued):
+
+```cpp
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+```
+
+Output:
+
+```
+>>> Update 3
+HSM_1_UpperBody:   Sibling : struct HeroUpperBodyStates::Reload_Done
+>>> WEAPON RELOADED!
+HSM_1_UpperBody:  Sibling : struct HeroUpperBodyStates::Idle
+```
+
+With one more update, the reload sequence is now complete. We see that the UpperBody state machine siblings to Reload_Done, which triggers the weapon reload, and then the Reload outer state siblings back to Idle.
+
+Code from main (continued):
+
+```cpp
+	printf(">>> Input: Reload\n");
+	hero.mReload = true;
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+```
+
+Output:
+
+```
+>>> Input: Reload
+>>> Update 4
+HSM_1_UpperBody:  Sibling : struct HeroUpperBodyStates::Reload
+HSM_1_UpperBody:   Entry   : struct HeroUpperBodyStates::Reload_PlayAnim
+```
+
+Now we initiate another reload, which once again results in the UpperBody state machine starting the reload sequence.
+
+Code from main (continued):
+
+```cpp
+	printf(">>> Input: Jump\n");
+	hero.mJump = true;
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+```
+
+Output:
+
+```
+>>> Input: Jump
+>>> Update 5
+HSM_1_FullBody :  Sibling : struct HeroFullBodyStates::Jump
+HSM_1_UpperBody: Sibling : struct HeroUpperBodyStates::Disabled
+```
+
+This time, we decide to jump while reloading. As we saw earlier, the Jump state disables the upper body state machine via the ```mUpperBodyEnabled``` StateValue. The result is that as the FullBody state machine enters the Jump state, the UpperBody enters the Disabled state, effectively stopping the Reload state from finishing.
+
+Code from main (continued):
+
+```cpp
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+
+	printf(">>> Update %d\n", whichUpdate++);
+	hero.Update();
+```
+
+Output:
+
+```
+>>> Update 6
+>>> Update 7
+HSM_1_FullBody :  Sibling : struct HeroFullBodyStates::Move
+HSM_1_UpperBody: Sibling : struct HeroUpperBodyStates::Enabled
+HSM_1_UpperBody:  Entry   : struct HeroUpperBodyStates::Idle
+```
+
+The last two update calls allow the Jump state to complete its animation, which results in Jump sibling back to Move, and the UpperBody state machine is now re-enabled and enters Idle.
+
+Although this example is minimal, even more complex set of parallel state machines are typically implemented in a similar fashion. One important thing to note is that the update order of the parallel state machines matter: in this case, we make sure to update the FullBody before the UpperBody, because the former effectively controls the latter. In practice, there is usually a "master" state machine, and one or more "slave" state machines; just make sure to update the master first.

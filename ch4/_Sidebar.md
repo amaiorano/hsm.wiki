@@ -28,3 +28,4 @@
   - [Sharing states with unrelated owners](#sharing-states-with-unrelated-owners)
   - [Sharing states with related owners](#sharing-states-with-related-owners)
 - [Sharing State Machines (State Overrides)](#sharing-state-machines-state-overrides)
+- [Parallel State Machines](#parallel-state-machines)
