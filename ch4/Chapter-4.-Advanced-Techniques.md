@@ -2346,9 +2346,9 @@ In the example above, we saw how to use deferred transitions to avoid infinite t
 
 ## Reusable States ##
 
-When implementing state machines, as with programming in general, you will want to avoid duplicating code. We've already seen how to avoid duplicating functions by sharing them across states via base state classes [TODO: link to section]. Another useful way to avoid code duplication is by creating *reusable states*, which is the topic of this section.
+When implementing state machines, as with programming in general, you will want to avoid duplicating code. We've already seen how to avoid duplicating functions by [sharing them across states via base state classes](#sharing-functions-across-states). Another useful way to avoid code duplication is by creating *reusable states*, which is the topic of this section.
 
-The key to reusable states is combining two techniques we've covered so far: state arguments [TODO: link to section] and reusable states [TODO: link to section]. Let's take a look at an example:
+The key to reusable states is combining two techniques we've covered so far: [state arguments](#state-arguments) and [reusable states](#reusable-states). Let's take a look at an example:
 
 ```cpp
 // reusable_states.cpp
@@ -2495,7 +2495,7 @@ int main()
 }
 ```
 
-This example is similar to the one from the State Arguments section [TODO: link to section], where a reusable state named PlayAnim is used to play an animation from any other state. In this version, we've removed a few state arguments to PlayAnim, but have added one new one named doneTransition:
+This example is similar to the one from the [State Arguments section](#state-arguments), where a reusable state named PlayAnim is used to play an animation from any other state. In this version, we've removed a few state arguments to PlayAnim, but have added one new one named doneTransition:
 
 ```cpp
 	struct PlayAnim : BaseState
