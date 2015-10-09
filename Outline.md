@@ -126,7 +126,7 @@
   
 - **(DONE)** Sharing State Machines (State Overrides)
 
-- Parallel HSMs
+- **(DONE)** Parallel HSMs
   - single HSM solves problem of being in many interdependent states
   - but what about being in many independent, but related, states at the same time?
 
@@ -137,24 +137,25 @@
 
 - Introduction
 
-- Prefer InnerEntry + Sibling over Inner
-  - One way to think about inner entry transitions is to see them as a mechanism to start a new *flat* state machine at the next depth level on the state stack. Each level of the stack can be seen as a flat state machine that siblings between different states; and any state can start a new flat state machine at the next level underneath it.
-  OR
-  - The key to authoring hierarchical state machines is to think about them as flat state machines (i.e. that only allows for sibling transitions) where any state can itself contain another flat state machine. When you use InnerEntryTransition from a state, you are effectively starting up an inner flat state machine.
+- Prefer InnerEntry + Sibling to Inner
 
-- Scope data as deeply as possible (state, outer state, then owner)
+- Scope data as "deeply" as possible: state, outer state, then owner
 
-- Clean up/restore in cluster's outermost state's OnExit
+- Clean up in cluster's outermost state's OnExit
 
 - Prefer inner states over inheriting states
   - talk about the two orthogonal axes: state stack vs inheritance chain. Confusing to mix both. Can be simpler to use the state stack: don't worry about forgetting to chaining virtual overrides, for example.
+  - prefer to put reusable functions in inherited (base) state classes, but call these functions from the state class itself
   
 - Do as much as possible within a single ProcessStateTransitions (within a single frame, rather than over multiple frames)
   - Use transient 'Done' states instead of setting bools
 
-- Use RAII classes as state data members
-
+- Handle RAII using StateValue, RAII classes as state data members, or OnEnter/OnExit
+	- use enable/disable physics as example
+	- talk about ref-counting problem, that using StateValue can solve, if delaying the enable/disable is possible
+	- RAII classes are just useful to avoid having to add OnEnter/OnExit, exactly like how they can be used to avoid having to add constructor/destructor
+  
 - Prefer having states drive actions (via StateValue for e.g.) over using IsInState outside the state machine.
-  - Less coupled, easier to rename states, or add new states that exhibit the same behaviour, etc.
+  - Less coupled; easier to rename states; easier to reuse states.
 
 - Summary
