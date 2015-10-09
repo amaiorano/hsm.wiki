@@ -14,6 +14,7 @@ MD_FILES = [
 	"ch2/Chapter-2.-The-Basics.md",
 	"ch3/Chapter-3.-The-H-in-HSM.md",
 	"ch4/Chapter-4.-Advanced-Techniques.md",
+	"ch5/Chapter-5.-Best-Practices.md",
 ]
 	
 SIDEBAR_ROOT_HEADER = """\
@@ -25,6 +26,7 @@ SIDEBAR_ROOT_HEADER = """\
 - [Chapter 2. The Basics](Chapter-2.-The-Basics)
 - [Chapter 3. The H in HSM](Chapter-3.-The-H-in-HSM)
 - [Chapter 4. Advanced Techniques](Chapter-4.-Advanced-Techniques)
+- [Chapter 5. Best Practices](Chapter-5.-Best-Practices)
 """
 
 SIDEBAR_TOC_HEADER = """\

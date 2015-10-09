@@ -6,3 +6,4 @@
 - [Chapter 2. The Basics](Chapter-2.-The-Basics)
 - [Chapter 3. The H in HSM](Chapter-3.-The-H-in-HSM)
 - [Chapter 4. Advanced Techniques](Chapter-4.-Advanced-Techniques)
+- [Chapter 5. Best Practices](Chapter-5.-Best-Practices)
