@@ -16,7 +16,7 @@ MD_FILES = [
 	"ch4/Chapter-4.-Advanced-Techniques.md",
 ]
 	
-SIDEBAR_HEADER = """\
+SIDEBAR_ROOT_HEADER = """\
 #### Wiki ####
 - [Home](Home)
 
@@ -25,15 +25,27 @@ SIDEBAR_HEADER = """\
 - [Chapter 2. The Basics](Chapter-2.-The-Basics)
 - [Chapter 3. The H in HSM](Chapter-3.-The-H-in-HSM)
 - [Chapter 4. Advanced Techniques](Chapter-4.-Advanced-Techniques)
+"""
+
+SIDEBAR_TOC_HEADER = """\
 
 #### Table of Contents ####
 """
+
+def generate_root_sidebar():
+	sidebar_filespec = "./_Sidebar.md"
+	file = open(sidebar_filespec, 'w')
+	file.write(SIDEBAR_ROOT_HEADER)
+	file.close()
+	print("Generated root sidebar: {}".format(sidebar_filespec))
+	
 
 def generate_sidebar(source_md_filespec):
 	sidebar_filespec = os.path.dirname(source_md_filespec) + "/_Sidebar.md";
 	output = Popen(MD_TO_TOC_CMD + " " + source_md_filespec, shell=True, stdout=PIPE, universal_newlines=True).communicate()[0]
 	file = open(sidebar_filespec, 'w')
-	file.write(SIDEBAR_HEADER)
+	file.write(SIDEBAR_ROOT_HEADER)
+	file.write(SIDEBAR_TOC_HEADER)
 	file.write(output)
 	file.close()
 	print("Generated: {} from {}".format(sidebar_filespec, source_md_filespec))
@@ -42,6 +54,8 @@ def generate_sidebar(source_md_filespec):
 def main(argv = None):
 	if argv is None:
 		argv = sys.argv
+		
+	generate_root_sidebar()
 		
 	for source_md_filespec in MD_FILES:
 		generate_sidebar(source_md_filespec)
