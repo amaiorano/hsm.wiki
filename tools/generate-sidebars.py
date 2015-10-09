@@ -8,8 +8,16 @@ import re
 from subprocess import *
 
 MD_TO_TOC_CMD = "python ../md-to-toc/md-to-toc.py"
+
+MD_FILES = [
+	"ch1/Chapter-1.-Getting-Started.md",
+	"ch2/Chapter-2.-The-Basics.md",
+	"ch3/Chapter-3.-The-H-in-HSM.md",
+	"ch4/Chapter-4.-Advanced-Techniques.md",
+]
 	
-SIDEBAR_HEADER = """#### Wiki ####
+SIDEBAR_HEADER = """\
+#### Wiki ####
 - [Home](Home)
 
 #### Book ####
@@ -21,21 +29,22 @@ SIDEBAR_HEADER = """#### Wiki ####
 #### Table of Contents ####
 """
 
-def generate_sidebar(source_md_filespec, sidebar_filespec):
+def generate_sidebar(source_md_filespec):
+	sidebar_filespec = os.path.dirname(source_md_filespec) + "/_Sidebar.md";
 	output = Popen(MD_TO_TOC_CMD + " " + source_md_filespec, shell=True, stdout=PIPE, universal_newlines=True).communicate()[0]
 	file = open(sidebar_filespec, 'w')
 	file.write(SIDEBAR_HEADER)
 	file.write(output)
-	file.close()	
+	file.close()
+	print("Generated: {} from {}".format(sidebar_filespec, source_md_filespec))
 
+	
 def main(argv = None):
 	if argv is None:
 		argv = sys.argv
-
-	generate_sidebar("ch1/Chapter-1.-Getting-Started.md", "ch1/_Sidebar.md")
-	generate_sidebar("ch2/Chapter-2.-The-Basics.md", "ch2/_Sidebar.md")
-	generate_sidebar("ch3/Chapter-3.-The-H-in-HSM.md", "ch3/_Sidebar.md")
-	generate_sidebar("ch4/Chapter-4.-Advanced-Techniques.md", "ch4/_Sidebar.md")
+		
+	for source_md_filespec in MD_FILES:
+		generate_sidebar(source_md_filespec)
 	
 if __name__ == "__main__":
 	sys.exit(main())
