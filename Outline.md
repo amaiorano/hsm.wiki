@@ -135,9 +135,9 @@
 
 ### Chapter 5 - Best Practices ###
 
-- Introduction
+**(DONE)** - Introduction
 
-- Prefer InnerEntry + Sibling to Inner
+**(DONE)** - Prefer InnerEntry + Sibling to Inner
 
 - Scope data as "deeply" as possible: state, outer state, then owner
 

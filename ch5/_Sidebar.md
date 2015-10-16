@@ -10,3 +10,4 @@
 
 #### Table of Contents ####
 - [Introduction](#introduction)
+- [Prefer InnerEntry + Sibling to Inner](#prefer-innerentry--sibling-to-inner)
