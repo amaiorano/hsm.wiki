@@ -159,3 +159,16 @@ The transition logic above is not easy to follow. The main problem is that the o
 Understanding the transition logic in this second version is much easier. The three states, Stand, Move, and Stop, form a flat state machine that take care of transitioning between each other. The outer state, Locomotion, simply chooses the initial state, Stand in this case, and doesn't interfere afterwards.
 
 In general, InnerEntry transitions coupled with Sibling transitions is almost always the best way to manage a state machine. The main reason is that it allows inner states full control over its sibling transitions. In effect, when an outer state uses an InnerEntry transition, it is starting up a new flat state machine. It is easier to both reason about and manipulate flat state machines. Using InnerEntry + Sibling transitions allows you to build your hierarchical state machine as a series of flat state machines, where certain states push new flat state machines.
+
+
+## Nest state-related variables as deeply as possible ##
+
+When working with HSM, you often find yourself wondering where to declare state-related variables. In general, try to nest your variables as deeply as possible; that is, prefer the following order from most deeply nested to least:
+
+1. State : if your variable is only used by a single state, make it a data member of the state. This way, the lifetime of the variable is tied to that of the state instance.
+
+2. Outer State : if your variable must be accessed by a set of states, make it a data member of a common outer state. This is described in detail in the section [Storing Data on Cluster Root State](Chapter-4.-Advanced-Techniques#storing-data-on-cluster-root-state).
+
+3. Owner : if your variable must be accessed by many states in your state machine, make it a data member of the owner class.
+
+Note that if you find yourself needing to often reset a state-related variable declared on the owner class because it would otherwise contain "stale" data, you are likely in a situation where this variable should be more deeply nested - perhaps on a state cluster. If this is not the case, [consider using a state value](Chapter-4.-Advanced-Techniques#statevalue) instead to have its value automatically reset to a default value on state exit.

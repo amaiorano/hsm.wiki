@@ -139,7 +139,7 @@
 
 **(DONE)** - Prefer InnerEntry + Sibling to Inner
 
-- Scope data as "deeply" as possible: state, outer state, then owner
+**(DONE)** - Scope data as "deeply" as possible: state, outer state, then owner
 
 - Clean up in cluster's outermost state's OnExit
 
