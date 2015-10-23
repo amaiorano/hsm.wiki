@@ -172,3 +172,180 @@ When working with HSM, you often find yourself wondering where to declare state-
 3. Owner : if your variable must be accessed by many states in your state machine, make it a data member of the owner class.
 
 Note that if you find yourself needing to often reset a state-related variable declared on the owner class because it would otherwise contain "stale" data, you are likely in a situation where this variable should be more deeply nested - perhaps on a state cluster. If this is not the case, [consider using a state value](Chapter-4.-Advanced-Techniques#statevalue) instead to have its value automatically reset to a default value on state exit.
+
+
+## Clean up in cluster root state ##
+
+One common situation you may come across when implementing state machines is one where you have a sequence of sibling states, where one state makes a change, and a separate state "undoes" this change. In such a situation, there's a possibility that the state that is meant to undo the change may never be reached due to an outer state transition. The strategy to avoid such a problem is to make sure to perform the undo code in an outer state - typically in it's OnExit.
+
+To better explain this best practice, let's take a look at an example:
+
+```cpp
+// cluster_root_clean_up.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class Character
+{
+public:
+	Character();
+	void Update();
+
+private:
+	bool IsHurt() const { return false; }
+	bool ShouldGetOnLadder() const { return true; }
+	bool ShouldGetOffLadder() const { return false; }
+	void AttachToLadder() {}
+	void DetachFromLadder() {}
+
+	friend struct CharacterStates;
+	StateMachine mStateMachine;
+};
+
+struct CharacterStates
+{
+	struct BaseState : StateWithOwner<Character>
+	{
+	};
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().IsHurt())
+				return SiblingTransition<Hurt>();
+
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Hurt : BaseState
+	{
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().ShouldGetOnLadder())
+				return SiblingTransition<Ladder>();
+
+			return NoTransition();
+		}
+	};
+
+	struct Ladder : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Ladder_GetOn>();
+		}
+	};
+
+	struct Ladder_GetOn : BaseState
+	{
+		virtual void OnEnter()
+		{
+			Owner().AttachToLadder();
+		}
+
+		virtual Transition GetTransition()
+		{
+			return SiblingTransition<Ladder_OnLadder>();
+		}
+	};
+
+	struct Ladder_OnLadder : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().ShouldGetOffLadder())
+				return SiblingTransition<Ladder_GetOff>();
+			
+			return NoTransition();
+		}
+	};
+
+	struct Ladder_GetOff : BaseState
+	{
+		virtual void OnEnter()
+		{
+			Owner().DetachFromLadder();
+		}
+	};
+};
+
+Character::Character()
+{
+	mStateMachine.Initialize<CharacterStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void Character::Update()
+{
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+int main()
+{
+	Character character;
+	character.Update();
+}
+```
+
+In the example above, we have implemented a character controller that supports climbing ladders. Let's look at a plot of this state machine:
+
+![cluster_root_clean_up](ch5/cluster_root_clean_up.cpp.dot.png)
+
+This is a straightforward state machine: we have a state that takes care of getting our character onto a ladder, then it siblings to a state while we're on the ladder, which in turn siblings to a state that takes care of getting off the ladder. The important part to highlight is how Ladder_GetOn invokes Owner().AttachToLadder(), while Ladder_GetOff will later invoke Owner().DetachFromLadder():
+
+```cpp
+	struct Ladder_GetOn : BaseState
+	{
+		virtual void OnEnter()
+		{
+			Owner().AttachToLadder();
+		}
+		
+		<snip>
+	};
+
+	<snip>
+
+	struct Ladder_GetOff : BaseState
+	{
+		virtual void OnEnter()
+		{
+			Owner().DetachFromLadder();
+		}
+	};
+```
+
+At the outset, there's nothing wrong with this code, and indeed it will probably work as expected most of the time. However, there is a potential problem here: what happens if the current state is Ladder_OnLadder, and suddenly outer state Alive makes a sibling transition to Hurt? If this happens, the call to Owner().DetachFromLadder() would never be made, and our character could end up in a strange and unexpected state.
+
+The solution to this problem is to clean up in a common outer state. In this example, we could simply add a redundant call to DetachFromLadder to the Ladder cluster's root state:
+
+```cpp
+	struct Ladder : BaseState
+	{
+		virtual void OnExit()
+		{
+			// In case we get booted out, make sure we're no longer attached
+			Owner().DetachFromLadder();
+		}
+	
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Ladder_GetOn>();
+		}
+	};
+```
+
+Now there is no way for our character to be attached to a ladder when we're not in the Ladder state.
+
+The best practice here is to make sure to clean up in a cluster's root state. Whenever you find yourself having to undo/release/clean up some operation that was performed in a sibling state, make sure to add or move this code to a common outer state.
+

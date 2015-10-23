@@ -141,7 +141,7 @@
 
 **(DONE)** - Scope data as "deeply" as possible: state, outer state, then owner
 
-- Clean up in cluster's outermost state's OnExit
+**(DONE)** - Clean up in cluster's outermost state's OnExit
 
 - Prefer inner states over inheriting states
   - talk about the two orthogonal axes: state stack vs inheritance chain. Confusing to mix both. Can be simpler to use the state stack: don't worry about forgetting to chaining virtual overrides, for example.
