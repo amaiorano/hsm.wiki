@@ -143,8 +143,12 @@
 
 **(DONE)** - Clean up in cluster's outermost state's OnExit
 
+**(DONE)** - Avoid state stack queries outside of states
+  - Prefer having states drive actions (via StateValue for e.g.) over using IsInState outside the state machine.
+  - Less coupled; easier to rename states; easier to reuse states.
+
 - Prefer inner states over inheriting states
-  - talk about the two orthogonal axes: state stack vs inheritance chain. Confusing to mix both. Can be simpler to use the state stack: don't worry about forgetting to chaining virtual overrides, for example.
+  - talk about the two orthogonal axes: state stack vs inheritance chain. Confusing to mix both. Can be simpler to use the state stack: don't worry about forgetting to chain virtual overrides, for example.
   - prefer to put reusable functions in inherited (base) state classes, but call these functions from the state class itself
   
 - Do as much as possible within a single ProcessStateTransitions (within a single frame, rather than over multiple frames)
@@ -155,7 +159,4 @@
 	- talk about ref-counting problem, that using StateValue can solve, if delaying the enable/disable is possible
 	- RAII classes are just useful to avoid having to add OnEnter/OnExit, exactly like how they can be used to avoid having to add constructor/destructor
   
-- Prefer having states drive actions (via StateValue for e.g.) over using IsInState outside the state machine.
-  - Less coupled; easier to rename states; easier to reuse states.
-
 - Summary

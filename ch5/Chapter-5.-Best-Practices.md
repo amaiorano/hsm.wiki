@@ -349,3 +349,54 @@ Now there is no way for our character to be attached to a ladder when we're not 
 
 The best practice here is to make sure to clean up in a cluster's root state. Whenever you find yourself having to undo/release/clean up some operation that was performed in a sibling state, make sure to add or move this code to a common outer state.
 
+
+## Avoid state stack queries outside of states ##
+
+In the section on [state stack queries](Chapter-3.-The-H-in-HSM#state-stack-queries), we learned about how to use functions such as InInState to check if a state is on the stack. These query functions can be very useful; however, their use should be minimized outside of states themselves. It can be tempting to use functions like IsInState in the owner class, for instance, to perform some action every frame:
+
+```cpp
+void Character::Update()
+{
+	if (mStateMachine.IsInState<CharacterStates::Jumping>())
+	{
+		ShowJumpingUI();
+	}
+}
+```
+
+Instead, it is almost always a better idea to push this code into the states themselves:
+
+```cpp
+	struct Jumping : BaseState
+	{
+		virtual void Update()
+		{
+			Owner().ShowJumpUI();
+		}
+	}
+```
+
+The reasons why you should avoid state stack query functions outside of states include the following:
+
+* It reduces coupling between code outside of states and the states themselves. This allows you to more easily rename states, refactor them, etc.;
+
+* It unifies state-driven code in one place, rather than splitting it across states and sections of code outside of the state machine. Indeed, one of the main purposes of HSM is to allow you to drive state-specific code directly within the states themselves;
+
+* It's better for performance. The state stack query functions must traverse the state stack and compare state identifiers against the input one. This cost must be paid even when that state is not on the stack, and is worse in this case since the entire stack must be traversed. On the other hand, moving the code into the state means it only executes when that state is on the stack, and there is no extra cost for querying the state stack.
+
+One potentially valid use case for using state stack query functions outside of states is when you need to communicate your current state without giving direct access to the state machine. For instance, we may want to add a public function to Character such as IsJumping, which we'd implement as follows:
+
+```cpp
+class Character
+{
+public:
+	bool IsJumping() const;
+};
+
+bool Character::IsJumping const
+{
+	return mStateMachine.IsInState<CharacterStates::Jumping>();
+}
+```
+
+Even in this case, it may be preferable to have the Jumping state simply set a bool (or better yet, a StateValue<bool>) on the Owner to signify that it's jumping as this would reduce the dependency on state names.

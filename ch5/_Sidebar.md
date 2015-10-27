@@ -13,3 +13,4 @@
 - [Prefer InnerEntry + Sibling to Inner](#prefer-innerentry--sibling-to-inner)
 - [Nest state-related variables as deeply as possible](#nest-state-related-variables-as-deeply-as-possible)
 - [Clean up in cluster root state](#clean-up-in-cluster-root-state)
+- [Avoid state stack queries outside of states](#avoid-state-stack-queries-outside-of-states)
