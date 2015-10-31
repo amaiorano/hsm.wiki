@@ -2050,6 +2050,173 @@ HSM_1_TestHsm:   Sibling : struct CharacterStates::Stand
 As expected, we can see how the Selector state is used to move between the states. It's interesting to note that selector states like this never remain on the state stack once it has settled (i.e. once StateMachine::UpdateStateTransitions has completed). It's sole purpose is to route transitions between states that *do* remain on a settled state stack.
 
 
+## Done States ##
+
+As you know by now, there is no way for an inner state to directly force a transition for an outer state. This is by design as it reduces coupling between sets of states at different depths by keeping dependencies in one direction - that is, only outer states know about inner states. Of course, when designing state machines, you will often find yourself in a situation where you would like an inner state to communicate to an outer state that it can now make a sibling transition. In this section, we'll take a look at a common technique to solve this problem.
+
+Let's say we're implementing a character state machine, and we'd like to add the ability for our character to open doors. Opening a door is a sequence of actions: first get into position in front of the door, then play the open door animation. One this sequence is done, we'd like our character to go back to the normal standing position. The following example shows how we could implement this:
+
+```cpp
+// done_states.cpp
+
+#include "hsm/statemachine.h"
+
+using namespace hsm;
+
+class Character
+{
+public:
+	Character();
+	void Update();
+
+	// Public to simplify sample
+	bool mOpenDoor;
+
+private:
+	friend struct CharacterStates;
+	StateMachine mStateMachine;
+};
+
+struct CharacterStates
+{
+	struct BaseState : StateWithOwner<Character>
+	{
+	};
+
+	struct Alive : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			return InnerEntryTransition<Stand>();
+		}
+	};
+
+	struct Stand : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (Owner().mOpenDoor)
+			{
+				Owner().mOpenDoor = false;
+				return SiblingTransition<OpenDoor>();
+			}
+			
+			return NoTransition();
+		}
+	};
+
+	struct OpenDoor : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<OpenDoor_Done>())
+				return SiblingTransition<Stand>();
+
+			return InnerEntryTransition<OpenDoor_GetIntoPosition>();
+		}
+	};
+
+	struct OpenDoor_GetIntoPosition : BaseState
+	{
+		bool IsInPosition() const { return true; } // Stub
+
+		virtual Transition GetTransition()
+		{
+			if (IsInPosition())
+				return SiblingTransition<OpenDoor_PlayOpenAnim>();
+
+			return NoTransition();
+		}
+	};
+
+	struct OpenDoor_PlayOpenAnim : BaseState
+	{
+		bool IsAnimDone() const { return true; } // Stub
+
+		virtual Transition GetTransition()
+		{
+			if (IsAnimDone())
+				return SiblingTransition<OpenDoor_Done>();
+
+			return NoTransition();
+		}
+	};
+
+	struct OpenDoor_Done : BaseState
+	{
+	};
+};
+
+Character::Character()
+	: mOpenDoor(false)
+{
+	mStateMachine.Initialize<CharacterStates::Alive>(this);
+	mStateMachine.SetDebugInfo("TestHsm", TraceLevel::Basic);
+}
+
+void Character::Update()
+{
+	printf(">>> Character::Update\n");
+
+	// Update state machine
+	mStateMachine.ProcessStateTransitions();
+	mStateMachine.UpdateStates();
+}
+
+int main()
+{
+	Character character;
+
+	character.Update();
+
+	character.mOpenDoor = true;
+	character.Update();
+}
+```
+
+Here's a plot of the state machine:
+
+![done_states](images/ch4/done_states.cpp.dot.png)
+
+From the plot, we can clearly see that once Stand siblings to OpenDoor, OpenDoor starts up a sequence of inner states: first it enters OpenDoor_GetIntoPosition, which siblings to OpenDoor_PlayOpenAnim, which finally siblings to OpenDoor_Done. This last transition is the key to making it all work. If we take a look at the code for the OpenDoor outer state, we can see that it uses the IsInInnerState state stack query function to look for when OpenDoor_Done is on the stack, upon which it siblings back to Stand:
+
+```cpp
+	struct OpenDoor : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (IsInInnerState<OpenDoor_Done>())
+				return SiblingTransition<Stand>();
+
+			return InnerEntryTransition<OpenDoor_GetIntoPosition>();
+		}
+	};
+```
+
+One very important thing to realize about using done states is that the done state itself, OpenDoor_Done in this case, is what we call a "transient state" because it does not remain on the stack very long. In fact, by the time the StateMachine::ProcessStateTransitions function is finished, it is guaranteed to never be on the state stack. As explained in [Chapter 3](Chapter-3.-The-H-in-HSM#processstatetransitions-revisited), GetTransition will be called over and over from outermost to innermost state every time a transition occurs until the state stack has settled. So when OpenDoor_PlayOpenAnim siblings to OpenDoor_Done, outer state OpenDoor's GetTransition will be called, where it will see that OpenDoor_Done is on the stack, and make a sibling transition to Stand, thereby exiting both OpenDoor_Done and OpenDoor.
+
+In effect, a done state acts much like a boolean return value from the set of inner states to an outer state. In fact, it can be much more than a simple boolean; for instance, we could store any data on a done state, perhaps passing them by  [state arguments](#state-arguments), and the outer state could retrieve this data by using the GetInnerState query function. In our example, this would look something like:
+
+```cpp
+	struct OpenDoor : BaseState
+	{
+		virtual Transition GetTransition()
+		{
+			if (OpenDoor_Done* doneState = GetInnerState<OpenDoor_Done>())
+			{
+				// Now we know we're done and we can read values on doneState
+				//...
+				return SiblingTransition<Stand>();
+			}
+
+			return InnerEntryTransition<OpenDoor_GetIntoPosition>();
+		}
+	};
+```
+
+When the call to GetInnerState returns a valid value, we know that the done state is on the stack, and we've got a pointer to it, so we can read any values stored on it.
+
+
 ## Sharing Functions Across States ##
 
 While authoring states in HSM, you will likely find yourself repeating bits of code. Naturally, you will want to factor these out into functions. In this section, we'll take a look at some techniques for doing that.
