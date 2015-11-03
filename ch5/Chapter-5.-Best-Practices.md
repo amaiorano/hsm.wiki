@@ -176,7 +176,7 @@ Note that if you find yourself needing to often reset a state-related variable d
 
 ## Clean up in cluster root state ##
 
-One common situation you may come across when implementing state machines is one where you have a sequence of sibling states, where one state makes a change, and a separate state "undoes" this change. In such a situation, there's a possibility that the state that is meant to undo the change may never be reached due to an outer state transition. The strategy to avoid such a problem is to make sure to perform the undo code in an outer state - typically in it's OnExit.
+One common situation you may come across when implementing state machines is one where you have a sequence of sibling states, where one state makes a change, and a separate state "undoes" this change. In such a situation, there's a possibility that the state that is meant to undo the change may never be reached due to an outer state transition. The strategy to avoid such a problem is to make sure to perform the undo code in an outer state - typically in its OnExit.
 
 To better explain this best practice, let's take a look at an example:
 
@@ -400,3 +400,16 @@ bool Character::IsJumping const
 ```
 
 Even in this case, it may be preferable to have the Jumping state simply set a bool (or better yet, a StateValue<bool>) on the Owner to signify that it's jumping as this would reduce the dependency on state names.
+
+
+## Make each state machine update count ##
+
+When authoring a state machine, try to minimize the number of updates required for states to transition between each other. Concretely, if a state A needs to get to D, ideally it would be best if it went from A -> B -> C - > D in a single call to StateMachine::ProcessStateTransitions, rather than multiple calls. If it takes multiple calls, then these "in-between" states may be more difficult to reason about and handle correctly.
+
+To understand how do this, it's important to understand how StateMachine::ProcessStateTransitions works, [which was covered in detail in Chapter 3](Chapter-3.-The-H-in-HSM#processstatetransitions-revisited). The idea is to take advantage of the fact that StateMachine::ProcessStateTransitions will only end once the state stack has settled. This means that in order to minimize the number of times you need to call this function to get from one state to another, you should:
+
+- *Compute transition-related data in a state's OnEnter rather than its Update*. The idea is that when a state is transitioned to, its OnEnter will get called, then GetTransition will be called on it (in fact, GetTransition will be called on all states from outermost to innermost). If you can determine what transition the state needs to make in its OnEnter, its GetTransition will be able to act on it immediately. If this decision is made in Update instead, then this transition can only be made on the subsequent StateMachine::ProcessStateTransitions. This is because State::Update is not called by StateMachine::ProcessStateTransitions, but rather by StateMachine::UpdateStates, which is typically called immediately following the call to ProcessStateTransitions.
+
+- *Prefer to use transient states, such as [Done States](Chapter-4.-Advanced-Techniques#done-states), over writing to shared variables*. Transitioning to a transient state will trigger another GetTransition pass on the state stack, allowing outer states to make more transitions based on the existence of these transient states.
+
+Of course, in some cases, you have no choice but to delay transitions between states, such as when you need to break infinite transition cycles, [as shown in the section on Deferred Transitions](Chapter-4.-Advanced-Techniques#deferred-transitions). However, this is an exception, and you should try to avoid using this technique unless you really need to.

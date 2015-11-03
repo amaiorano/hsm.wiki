@@ -137,25 +137,26 @@
 
 ### Chapter 5 - Best Practices ###
 
-**(DONE)** - Introduction
+- **(DONE)** Introduction
 
-**(DONE)** - Prefer InnerEntry + Sibling to Inner
+- **(DONE)** Prefer InnerEntry + Sibling to Inner
 
-**(DONE)** - Scope data as "deeply" as possible: state, outer state, then owner
+- **(DONE)** Scope data as "deeply" as possible: state, outer state, then owner
 
-**(DONE)** - Clean up in cluster's outermost state's OnExit
+- **(DONE)** Clean up in cluster's outermost state's OnExit
 
-**(DONE)** - Avoid state stack queries outside of states
+- **(DONE)** Avoid state stack queries outside of states
   - Prefer having states drive actions (via StateValue for e.g.) over using IsInState outside the state machine.
   - Less coupled; easier to rename states; easier to reuse states.
+
+- **(DONE)** Make each state machine update count
+	- Do as much as possible within a single ProcessStateTransitions (within a single frame, rather than over multiple frames)
+	  - Use transient 'Done' states instead of setting bools
 
 - Prefer inner states over inheriting states
   - talk about the two orthogonal axes: state stack vs inheritance chain. Confusing to mix both. Can be simpler to use the state stack: don't worry about forgetting to chain virtual overrides, for example.
   - prefer to put reusable functions in inherited (base) state classes, but call these functions from the state class itself
   
-- Do as much as possible within a single ProcessStateTransitions (within a single frame, rather than over multiple frames)
-  - Use transient 'Done' states instead of setting bools
-
 - Handle RAII using StateValue, RAII classes as state data members, or OnEnter/OnExit
 	- use enable/disable physics as example
 	- talk about ref-counting problem, that using StateValue can solve, if delaying the enable/disable is possible

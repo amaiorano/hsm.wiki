@@ -70,4 +70,5 @@
 - [Nest state-related variables as deeply as possible](Chapter-5.-Best-Practices#nest-state-related-variables-as-deeply-as-possible)
 - [Clean up in cluster root state](Chapter-5.-Best-Practices#clean-up-in-cluster-root-state)
 - [Avoid state stack queries outside of states](Chapter-5.-Best-Practices#avoid-state-stack-queries-outside-of-states)
+- [Make each state machine update count](Chapter-5.-Best-Practices#make-each-state-machine-update-count)
 
