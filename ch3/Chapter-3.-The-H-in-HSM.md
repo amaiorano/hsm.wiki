@@ -787,3 +787,7 @@ The State::Update function is where a state should perform whatever actions are 
 Also keep in mind that StateMachine::UpdateStates is invoked after StateMachine::ProcessStateTransitions, which means that State::Update is only called on states once the stack has settled. This means it's possible for certain states to *never* have State::Update called on them, even if transitioned to. For example, if A transitions to state B, and B immediately returns a sibling transition to state C, B::Update won't get called.
 
 It's also worth noting that unlike State::Update, State::OnEnter and State::OnExit are *always* called on states that are transitioned to, so these are good functions to use if a state must always perform an action, regardless of whether they remain on the state stack at the end of StateMachine::ProcessTransitions.
+
+
+
+**[Prev (Chapter 2)](Chapter-2.-The-Basics) | [Next (Chapter 4)](Chapter-4.-Advanced-Techniques)**

@@ -1125,3 +1125,7 @@ HSM_1_TestHsm: Sibling : struct MyStates::Second
 We can see that the Foo instance in First gets created when entering First, and destroyed when sibling from First to Second.
 
 When it comes to storing data for your state machine, you should try to reduce its scope to where its needed. If you only need data on one state, make it data members of that state. If it needs to be accessed by all (or most) states, it makes sense to store it on the owner. What about scoping data to a subset of states? This will be covered in the next chapter when we introduce the concept of hierarchical state machines.
+
+
+
+**[Prev (Chapter 1)](Chapter-1.-Getting-Started) | [Next (Chapter 3)](Chapter-3.-The-H-in-HSM)**

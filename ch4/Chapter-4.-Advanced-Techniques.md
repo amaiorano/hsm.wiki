@@ -4091,3 +4091,7 @@ HSM_1_UpperBody:  Entry   : struct HeroUpperBodyStates::Idle
 The last two update calls allow the Jump state to complete its animation, which results in Jump sibling back to Move, and the UpperBody state machine is now re-enabled and enters Idle.
 
 Although this example is minimal, even more complex set of parallel state machines are typically implemented in a similar fashion. One important thing to note is that the update order of the parallel state machines matter: in this case, we make sure to update the FullBody before the UpperBody, because the former effectively controls the latter. In practice, there is usually a "master" state machine, and one or more "slave" state machines; just make sure to update the master first.
+
+
+
+**[Prev (Chapter 3)](Chapter-3.-The-H-in-HSM) | [Next (Chapter 5)](Chapter-5.-Best-Practices)**

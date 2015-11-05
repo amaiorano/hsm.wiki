@@ -413,3 +413,7 @@ To understand how do this, it's important to understand how StateMachine::Proces
 - *Prefer to use transient states, such as [Done States](Chapter-4.-Advanced-Techniques#done-states), over writing to shared variables*. Transitioning to a transient state will trigger another GetTransition pass on the state stack, allowing outer states to make more transitions based on the existence of these transient states.
 
 Of course, in some cases, you have no choice but to delay transitions between states, such as when you need to break infinite transition cycles, [as shown in the section on Deferred Transitions](Chapter-4.-Advanced-Techniques#deferred-transitions). However, this is an exception, and you should try to avoid using this technique unless you really need to.
+
+
+
+**[Prev (Chapter 4)](Chapter-4.-Advanced-Techniques)**

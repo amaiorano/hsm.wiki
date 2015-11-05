@@ -93,3 +93,7 @@ To use this tool, you must install the following:
 - GraphViz 2.18 (Windows: http://www.graphviz.org/pub/graphviz/stable/windows/graphviz-2.18.exe)
 
 Make sure that both ```python.exe``` and ```dot.exe``` are accessible by adding the relevant paths to the PATH environment variable.
+
+
+
+**[Prev (Table of Contents)](Table-of-Contents) | [Next (Chapter 2)](Chapter-2.-The-Basics)**
