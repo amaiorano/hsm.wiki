@@ -46,6 +46,7 @@ Most of the contents of config.h are self-explanatory; but here are a couple of 
 
 * HSM_STD_VECTOR and HSM_STD_STRING are expected to define types that provide a subset of the std::vector and std::string functionality, respectively. Some code bases avoid using the STL, and define their own types, which are not necessarily compatible with the STL in terms of interface. In this case, one solution would be to provide a wrapper that implements the functionality subset of the STL types to your own types. If this proves too difficult, it may be simpler to replace HSM code that makes use of these types with your own.
 
+
 ### RTTI ###
 
 HSM requires run-time type information (RTTI) for certain features to work. If standard C++ RTTI is enabled in your compiler settings, HSM will use it, and you don't have to worry about it. However, if standard C++ RTTI is explicitly disabled, HSM will enable its custom RTTI, which requires that you add the macro DEFINE_HSM_STATE to each state that you define, for example:
@@ -73,7 +74,7 @@ Useful tools can be found in the ```hsm/tools``` directory. This section describ
 
 ### plotHsm ###
 
-Large state machines can be difficult to understand by simply reading code, especially when they have deep hierarchies. The python script ```hsm/tools/plotHsm.py``` can be used to parse cpp files containing a state machine implementation, and will render and image and open it.
+Large state machines can be difficult to understand by simply reading code, especially when they have deep hierarchies. The python script ```hsm/tools/plotHsm.py``` can be used to parse cpp files containing a state machine implementation, and will render an image and open it.
 
 For instance, if we run the following command:
 
@@ -93,6 +94,21 @@ To use this tool, you must install the following:
 - GraphViz 2.18 (Windows: http://www.graphviz.org/pub/graphviz/stable/windows/graphviz-2.18.exe)
 
 Make sure that both ```python.exe``` and ```dot.exe``` are accessible by adding the relevant paths to the PATH environment variable.
+
+
+## Book Samples ##
+
+All examples code listings, save a few, that are presented in this book can be found in the ```hsm/samples/hsm_book_samples/``` directory. Each sample is a single cpp file for simplicity, and each code listing in this book provides the sample file name as the first comment of the listing. For instance, the first code listing in Chapter 2 starts like this:
+
+```cpp
+// simplest_state_machine.cpp
+```
+
+So the code for this sample can be found here: ```hsm/samples/hsm_wiki_samples/source/ch2/simplest_state_machine.cpp```.
+
+To build the samples, you will need to install [CMake](https://cmake.org) and run ```cmake .``` in the ```hsm_book_samples``` directory. This will generate the makefile/workspace/solution for the target platform and compilation environment. On Windows, for example, CMake may generate a Visual Studio solution and projects that you can open and build.
+
+Although not required, it can be helpful to build the samples so that you can experiment with them as you read through the book.
 
 
 
