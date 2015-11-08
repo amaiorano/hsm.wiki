@@ -20,7 +20,7 @@ HSM is particularly well suited to games, or any environment where state changes
 
 HSM is an open-source library distributed under the MIT License. In a nutshell, it is a permissive license that allows users to modify the source, and does not force users to distribute the source code with the executable. Of course, although not necessary, if you do decide to use HSM, some form of acknowledgement would certainly be appreciated.
 
-Please see the [license file](../blob/master/LICENSE.txt) for more details.
+Please see the [license file](https://github.com/amaiorano/hsm/blob/master/LICENSE.txt) for more details.
 
 
 ## Installation ##
