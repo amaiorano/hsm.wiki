@@ -299,7 +299,7 @@ int main()
 
 In the example above, we have implemented a character controller that supports climbing ladders. Let's look at a plot of this state machine:
 
-![cluster_root_clean_up](ch5/cluster_root_clean_up.cpp.dot.png)
+![cluster_root_clean_up](images/ch5/cluster_root_clean_up.cpp.dot.png)
 
 This is a straightforward state machine: we have a state that takes care of getting our character onto a ladder, then it siblings to a state while we're on the ladder, which in turn siblings to a state that takes care of getting off the ladder. The important part to highlight is how Ladder_GetOn invokes Owner().AttachToLadder(), while Ladder_GetOff will later invoke Owner().DetachFromLadder():
 
