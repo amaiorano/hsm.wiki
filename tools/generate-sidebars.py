@@ -39,11 +39,10 @@ SIDEBAR_TOC_HEADER = """\
 def generate_root_toc():
 	toc_filespec = "./Table-of-Contents.md"
 	file = open(toc_filespec, 'w')
-	# file.write('# Table of Contents #\n\n')
 	for source_md_filespec in MD_FILES:
 		basename_noext = os.path.splitext(os.path.basename(source_md_filespec))[0]
-		friendly_name = basename_noext.replace('-', ' ')		
-		file.write('## [{0}]({0}) ##\n'.format(friendly_name))	
+		friendly_name = basename_noext.replace('-', ' ')
+		file.write('## [{0}]({0}) ##\n'.format(friendly_name))
 		output = Popen(MD_TO_TOC_CMD + " " + source_md_filespec, shell=True, stdout=PIPE, universal_newlines=True).communicate()[0]
 		output = output.replace('(#', '({}#'.format(basename_noext))
 		file.write(output)
@@ -67,6 +66,63 @@ def generate_sidebar(source_md_filespec):
 	file.write(output)
 	file.close()
 	print("Generated: {} from {}".format(sidebar_filespec, source_md_filespec))
+
+def md_filespec_to_title(md_filespec):
+	'''Converts "ch1/Chapter-1.-Getting-Started.md" to "Chapter-1. Getting Started"'''
+	result = md_filespec.replace('-', ' ').replace('.md', '')
+	m = re.compile(".*/(.*)").match(result)
+	if m != None:
+		result = m.group(1)
+	return result
+
+def to_github_anchor(title):
+	# Convert to lower case and replace spaces with dashes
+	anchor_name = title.strip().lower().replace(' ', '-')
+	# Strip all invalid characters
+	anchor_name = re.sub("[^A-Za-z0-9\-_]", "", anchor_name)
+	return '#' + anchor_name
+	
+def generate_single_page_book():
+	'''Generates a single page md file for the entire book. Run this last, after sidebars, etc. have been updated'''
+	
+	markdown_image_re = re.compile(r"!\[.*?\]\(.*?\)")	
+	markdown_link_re = re.compile(r"(?P<text>.*?\[.*?\])\((?P<page>.*?)(?P<anchor>#.*?|)\)(?P<rest>.*)")
+
+	filespec = "./Single-Page-Version.md"
+	out_file = open(filespec, 'w')
+	out_file.write('# HSM Book (Single Page) #\n\n')
+	
+	input_files = ['Table-of-Contents.md']
+	input_files += MD_FILES
+	
+	for f in input_files:
+		in_file = open(f, 'r')		
+		title = md_filespec_to_title(f)
+		out_file.write('# {} #\n\n'.format(title))
+		
+		for line in in_file.readlines():		
+			# Don't output the Prev/Next chapter lines at the end of each chapter as it doesn't make
+			# sense in a single page view
+			if line.find('[Prev (') != -1 or line.find('[Next (') != -1:
+				continue
+				
+			# If it's an image link, just write it
+			if markdown_image_re.search(line) != None:
+				pass
+			else:
+				# If it's a regular link, modify the line so that it can link to an anchor on the same page
+				m = markdown_link_re.match(line)
+				if m != None:
+					if len(m.group('anchor')): # if there's an anchor, remove the 'page' part
+						line = "{}({}){}\n".format(m.group('text'), m.group('anchor'), m.group('rest'))
+					else: # no anchor, only page, let's convert it to an anchor
+						page_anchor = to_github_anchor(m.group('page')) + '-1' # append '-1' to link to actual title, not the one in the TOC
+						line = "{}({}){}\n".format(m.group('text'), page_anchor, m.group('rest'))
+
+			out_file.write(line)
+		
+		out_file.write("\n\n")
+	print("Generated single page book: {}".format(filespec))
 	
 def main(argv = None):
 	if argv is None:
@@ -77,6 +133,8 @@ def main(argv = None):
 		
 	for source_md_filespec in MD_FILES:
 		generate_sidebar(source_md_filespec)
+		
+	generate_single_page_book()
 	
 if __name__ == "__main__":
 	sys.exit(main())
