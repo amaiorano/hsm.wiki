@@ -81,13 +81,42 @@ def to_github_anchor(title):
 	# Strip all invalid characters
 	anchor_name = re.sub("[^A-Za-z0-9\-_]", "", anchor_name)
 	return '#' + anchor_name
+
+MARKDOWN_IMAGE_RE = re.compile(r"!\[.*?\]\(.*?\)")	
+MARKDOWN_LINK_RE = re.compile(r"(?P<text>.*?\[.*?\])\((?P<page>.*?)(?P<anchor>#.*?|)\)(?P<rest>.*)")
+	
+def convert_to_single_page_link(s):
+	# Quickly check if s contains a link at all (most common case)
+	if s.find("](") == -1:
+		return s
+		
+	if s.count("](") > 1:
+		print("!!! WARNING !!! More than one link on this line, may not be processed correctly: " + s)
+		
+	# Leave external links alone
+	if s.find(r"](http") != -1:
+		return s
+
+	# Discard Prev/Next chapter lines at the end of each chapter as it doesn't make sense in a single page view
+	if s.find('[Prev (') != -1 or s.find('[Next (') != -1:
+		return ""
+		
+	# Leave image links alone
+	if MARKDOWN_IMAGE_RE.search(s) != None:
+		return s
+
+	# If it's a regular link, modify the s so that it can link to an anchor on the same page
+	m = MARKDOWN_LINK_RE.match(s)
+	if m != None:
+		if len(m.group('anchor')): # if there's an anchor, remove the 'page' part
+			s = "{}({}){}\n".format(m.group('text'), m.group('anchor'), m.group('rest'))
+		else: # no anchor, only page, let's convert it to an anchor
+			page_anchor = to_github_anchor(m.group('page')) + '-1' # append '-1' to link to actual title, not the one in the TOC
+			s = "{}({}){}\n".format(m.group('text'), page_anchor, m.group('rest'))
+	return s
 	
 def generate_single_page_book():
 	'''Generates a single page md file for the entire book. Run this last, after sidebars, etc. have been updated'''
-	
-	markdown_image_re = re.compile(r"!\[.*?\]\(.*?\)")	
-	markdown_link_re = re.compile(r"(?P<text>.*?\[.*?\])\((?P<page>.*?)(?P<anchor>#.*?|)\)(?P<rest>.*)")
-
 	filespec = "./Single-Page-Version.md"
 	out_file = open(filespec, 'w')
 	out_file.write('# HSM Book (Single Page) #\n\n')
@@ -99,29 +128,11 @@ def generate_single_page_book():
 		in_file = open(f, 'r')		
 		title = md_filespec_to_title(f)
 		out_file.write('# {} #\n\n'.format(title))
-		
-		for line in in_file.readlines():		
-			# Don't output the Prev/Next chapter lines at the end of each chapter as it doesn't make
-			# sense in a single page view
-			if line.find('[Prev (') != -1 or line.find('[Next (') != -1:
-				continue
-				
-			# If it's an image link, just write it
-			if markdown_image_re.search(line) != None:
-				pass
-			else:
-				# If it's a regular link, modify the line so that it can link to an anchor on the same page
-				m = markdown_link_re.match(line)
-				if m != None:
-					if len(m.group('anchor')): # if there's an anchor, remove the 'page' part
-						line = "{}({}){}\n".format(m.group('text'), m.group('anchor'), m.group('rest'))
-					else: # no anchor, only page, let's convert it to an anchor
-						page_anchor = to_github_anchor(m.group('page')) + '-1' # append '-1' to link to actual title, not the one in the TOC
-						line = "{}({}){}\n".format(m.group('text'), page_anchor, m.group('rest'))
-
-			out_file.write(line)
-		
+		for line in in_file.readlines():
+			line = convert_to_single_page_link(line)
+			out_file.write(line)		
 		out_file.write("\n\n")
+
 	print("Generated single page book: {}".format(filespec))
 	
 def main(argv = None):

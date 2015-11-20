@@ -103,7 +103,7 @@ HSM is particularly well suited to games, or any environment where state changes
 
 HSM is an open-source library distributed under the MIT License. In a nutshell, it is a permissive license that allows users to modify the source, and does not force users to distribute the source code with the executable. Of course, although not necessary, if you do decide to use HSM, some form of acknowledgement would certainly be appreciated.
 
-Please see the [license file](#httpsgithubcomamaioranohsmblobmasterlicensetxt-1) for more details.
+Please see the [license file](https://github.com/amaiorano/hsm/blob/master/LICENSE.txt) for more details.
 
 
 ## Installation ##
@@ -189,7 +189,7 @@ All examples code listings, save a few, that are presented in this book can be f
 
 So the code for this sample can be found here: ```hsm/samples/hsm_wiki_samples/source/ch2/simplest_state_machine.cpp```.
 
-To build the samples, you will need to install [CMake](#httpscmakeorg-1) and run ```cmake .``` in the ```hsm_book_samples``` directory. This will generate the makefile/workspace/solution for the target platform and compilation environment. On Windows, for example, CMake may generate a Visual Studio solution and projects that you can open and build.
+To build the samples, you will need to install [CMake](https://cmake.org) and run ```cmake .``` in the ```hsm_book_samples``` directory. This will generate the makefile/workspace/solution for the target platform and compilation environment. On Windows, for example, CMake may generate a Visual Studio solution and projects that you can open and build.
 
 Although not required, it can be helpful to build the samples so that you can experiment with them as you read through the book.
 
