@@ -19,3 +19,4 @@
   - [RTTI](#rtti)
 - [Tools](#tools)
   - [plotHsm](#plothsm)
+- [Book Samples](#book-samples)

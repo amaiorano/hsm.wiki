@@ -8,6 +8,7 @@
   - [RTTI](Chapter-1.-Getting-Started#rtti)
 - [Tools](Chapter-1.-Getting-Started#tools)
   - [plotHsm](Chapter-1.-Getting-Started#plothsm)
+- [Book Samples](Chapter-1.-Getting-Started#book-samples)
 
 ## [Chapter 2. The Basics](Chapter 2. The Basics) ##
 - [Introduction](Chapter-2.-The-Basics#introduction)
