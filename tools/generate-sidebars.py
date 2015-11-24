@@ -6,7 +6,11 @@
 import os
 import sys
 import re
+import tempfile
+import distutils.dir_util as dir_util
+import distutils.file_util as file_util
 from subprocess import *
+from os import path
 
 MD_TO_TOC_CMD = "python ../md-to-toc/md-to-toc.py"
 
@@ -86,13 +90,13 @@ MARKDOWN_IMAGE_RE = re.compile(r"!\[.*?\]\(.*?\)")
 MARKDOWN_LINK_RE = re.compile(r"(?P<text>.*?\[.*?\])\((?P<page>.*?)(?P<anchor>#.*?|)\)(?P<rest>.*)")
 	
 def convert_to_single_page_link(s):
-	# Quickly check if s contains a link at all (most common case)
+	# Check if s contains a link at all (usually it doesn't)
 	if s.find("](") == -1:
 		return s
 		
 	if s.count("](") > 1:
-		print("!!! WARNING !!! More than one link on this line, may not be processed correctly: " + s)
-		
+		print("!!! WARNING !!! More than one link on this line, may not be processed correctly: " + s.strip('\n'))
+
 	# Leave external links alone
 	if s.find(r"](http") != -1:
 		return s
@@ -134,10 +138,50 @@ def generate_single_page_book():
 		out_file.write("\n\n")
 
 	print("Generated single page book: {}".format(filespec))
+
+def generate_and_copy_single_page_html_book():
+	'''Converts Single-Page-Version.md to HSM_Book.html and copies it and images to hsm directory'''
+	print("Converting single page book to html book")
+	output_base_dir = "../hsm/"
+	output_dir = path.join(output_base_dir, "doc/")
+	temp_html_path = path.join(tempfile.gettempdir(), "HSM_Book.html")
+	final_html_path = path.join(output_dir, "HSM_Book.html")
+	final_images_path = path.join(output_dir, "images/")
+
+	try:
+		import grip
+	except:
+		print("You must install grip to convert to html (run 'pip install grip'")
+		return -1
+
+	try:
+		grip.command.main("Single-Page-Version.md --export {}".format(temp_html_path))
+	except Exception as e:
+		print("grip failed: {}".format(e))
+		return -1
+
+	if not path.exists(output_base_dir):
+		print("Output directory '{}' not found, cannot update single page html book".format(output_base_dir))
+		return -1
+	if not path.exists(output_dir):
+		os.mkdir(output_dir)
+	a = file_util.copy_file(temp_html_path, final_html_path, update=1)
+	files_updated = []
+	files_updated += [file_util.copy_file(temp_html_path, final_html_path, update=1)[0]]
+	files_updated += dir_util.copy_tree("images/", final_images_path, update=1)
+	print("Copied (if newer):")
+	for f in files_updated:
+		print "\t" + f
+	return 0
+
 	
 def main(argv = None):
 	if argv is None:
 		argv = sys.argv
+		
+	if not path.exists("../hsm.wiki"):
+		print("Must be run from hsm.wiki/ directory")
+		return -1
 		
 	generate_root_toc()
 	generate_root_sidebar()
@@ -145,7 +189,8 @@ def main(argv = None):
 	for source_md_filespec in MD_FILES:
 		generate_sidebar(source_md_filespec)
 		
-	generate_single_page_book()
+	generate_single_page_book()	
+	# generate_and_copy_single_page_html_book()
 	
 if __name__ == "__main__":
 	sys.exit(main())
