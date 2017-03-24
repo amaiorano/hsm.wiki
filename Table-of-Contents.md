@@ -1,4 +1,4 @@
-## [Chapter 1. Getting Started](Chapter 1. Getting Started) ##
+## [Chapter 1. Getting Started](Chapter-1.-Getting-Started)
 - [About HSM](Chapter-1.-Getting-Started#about-hsm)
 - [Benefits of using HSM](Chapter-1.-Getting-Started#benefits-of-using-hsm)
 - [License](Chapter-1.-Getting-Started#license)
@@ -10,7 +10,7 @@
   - [plotHsm](Chapter-1.-Getting-Started#plothsm)
 - [Book Samples](Chapter-1.-Getting-Started#book-samples)
 
-## [Chapter 2. The Basics](Chapter 2. The Basics) ##
+## [Chapter 2. The Basics](Chapter-2.-The-Basics) ##
 - [Introduction](Chapter-2.-The-Basics#introduction)
 - [The Simplest State Machine](Chapter-2.-The-Basics#the-simplest-state-machine)
 - [States and Transitions](Chapter-2.-The-Basics#states-and-transitions)
@@ -25,7 +25,7 @@
   - [Accessing Owner's Private Members](Chapter-2.-The-Basics#accessing-owners-private-members)
 - [Storing Data](Chapter-2.-The-Basics#storing-data)
 
-## [Chapter 3. The H in HSM](Chapter 3. The H in HSM) ##
+## [Chapter 3. The H in HSM](Chapter-3.-The-H-in-HSM) ##
 - [Introduction](Chapter-3.-The-H-in-HSM#introduction)
 - [Why Use Hierarchical State Machines?](Chapter-3.-The-H-in-HSM#why-use-hierarchical-state-machines)
 - [Drawing HSMs](Chapter-3.-The-H-in-HSM#drawing-hsms)
@@ -41,7 +41,7 @@
   - [Implications](Chapter-3.-The-H-in-HSM#implications)
 - [UpdateStates Revisited](Chapter-3.-The-H-in-HSM#updatestates-revisited)
 
-## [Chapter 4. Advanced Techniques](Chapter 4. Advanced Techniques) ##
+## [Chapter 4. Advanced Techniques](Chapter-4.-Advanced-Techniques) ##
 - [Introduction](Chapter-4.-Advanced-Techniques#introduction)
 - [StateValue](Chapter-4.-Advanced-Techniques#statevalue)
   - [Without StateValue](Chapter-4.-Advanced-Techniques#without-statevalue)
@@ -65,7 +65,7 @@
 - [Sharing State Machines (State Overrides)](Chapter-4.-Advanced-Techniques#sharing-state-machines-state-overrides)
 - [Parallel State Machines](Chapter-4.-Advanced-Techniques#parallel-state-machines)
 
-## [Chapter 5. Best Practices](Chapter 5. Best Practices) ##
+## [Chapter 5. Best Practices](Chapter-5.-Best-Practices) ##
 - [Introduction](Chapter-5.-Best-Practices#introduction)
 - [Prefer InnerEntry + Sibling to Inner](Chapter-5.-Best-Practices#prefer-innerentry--sibling-to-inner)
 - [Nest state-related variables as deeply as possible](Chapter-5.-Best-Practices#nest-state-related-variables-as-deeply-as-possible)
