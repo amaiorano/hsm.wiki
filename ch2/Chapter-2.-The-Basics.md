@@ -1028,15 +1028,15 @@ int main()
 The main differences are:
 
 - We've added the friend declaration to MyOwner:
-  ```cpp
+```cpp
   friend struct MyStates; //*** All states can access MyOwner's private members
-  ```
+```
 
 - The public Owner::GetPlaySequence function has been removed since our states can now read the private mPlaySequence member directly, so the code in states First and Second looks like:
-  ```cpp
+```cpp
 if (Owner().mPlaySequence) //*** Access one of owner's private members
 		return SiblingTransition<Second>();
-  ```
+```
 
 ## Storing Data ##
 
