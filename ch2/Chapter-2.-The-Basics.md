@@ -1034,8 +1034,8 @@ The main differences are:
 
 - The public Owner::GetPlaySequence function has been removed since our states can now read the private mPlaySequence member directly, so the code in states First and Second looks like:
 ```cpp
-if (Owner().mPlaySequence) //*** Access one of owner's private members
-		return SiblingTransition<Second>();
+			if (Owner().mPlaySequence) //*** Access one of owner's private members
+				return SiblingTransition<Third>();
 ```
 
 ## Storing Data ##
